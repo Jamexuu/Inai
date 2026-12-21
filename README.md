@@ -1,95 +1,114 @@
-# Inai 💊 - Maintenance Medication Tracker
+<p align="center">
+  <img src="./assets/readme/hero-banner.svg" alt="Inai — Offline-first daily medicine, blood sugar, and blood pressure companion" width="100%" />
+</p>
 
-**Inai** is a mobile app I am building for my mom to help her comfortably manage her daily maintenance medications. She has to take multiple pills throughout the day, and keeping track of exact times, dosages, and prescription refills can quickly become overwhelming. I designed Inai to give her a simple, accessible, and stress-free way to stay on top of her daily health routine.
+# Inai
 
----
+**Offline-first maintenance medicine, blood sugar, and blood pressure companion for daily care.**
 
-## 💡 Why I'm Building This
+Inai is a calm, accessible React Native mobile application built for older adults managing daily maintenance medications and vitals. Designed around an offline-first SQLite database and local device reminders, Inai works reliably without an internet connection while keeping sensitive health records strictly on the device.
 
-My mom has a lot of maintenance medicines to consume each day, and I noticed how easy it is to get confused about whether a dose was already taken, miss a scheduled time, or lose track of when a refill is due. 
-
-Most generic health apps are bloated, complex, and full of small text that can be frustrating for seniors. I built **Inai** with a direct focus on my mom's needs: a high-contrast, large-font, senior-friendly app where she can view her daily schedule clearly, log doses with a single tap, and receive gentle reminders so she never misses a pill.
-
----
-
-## ✨ Features I'm Building
-
-- 📅 **Daily Medication Schedule**: Clear timeline grouped into **Morning**, **Afternoon**, **Evening**, and **Bedtime**.
-- 🔘 **One-Tap Dose Logging**: Easy buttons to mark medicines as **Taken**, **Skipped**, or **Pending** with instant visual feedback.
-- 🔔 **Timely Reminders**: Local notification alarms scheduled for each medication time slot.
-- 📦 **Pill Inventory & Refill Alerts**: Tracks remaining pill counts so I know exactly when to get her refills.
-- 👁️ **Senior-Friendly Accessibility**: Extra-large typography, high contrast colors, simple navigation, and clear visual indicators.
-- 📋 **Medication History**: A clean history log we can bring to her doctor appointments.
+> For installation, local development, EAS builds, and Android notification configuration, see the **[Setup Guide](./SETUP.md)**.
 
 ---
 
-## 🛠️ Technical Stack & Architecture
+## Story & Purpose
 
-- **Framework**: [Expo SDK 57](https://docs.expo.dev/versions/v57.0.0/) & [React Native 0.86](https://reactnative.dev)
-- **Language**: [TypeScript](https://www.typescriptlang.org/) (Strict Mode)
-- **Navigation**: [Expo Router](https://docs.expo.dev/router/introduction) (File-based routing)
-- **UI Components**: Custom accessible themed components (`ThemedText`, `ThemedView`)
-- **State & Storage**: React Hooks & Local Storage
+I originally built **Inai** for my mom to help her stay on top of her daily maintenance medicines, blood sugar checks, and blood pressure readings. Most health apps felt cluttered, clinical, or filled with small text and complex menus that made daily tracking harder than it needed to be.
+
+After using Inai in her daily routine and seeing how comfortable and satisfied she was with it, I decided to release the project publicly so other families, caregivers, and developers can use or build upon it.
 
 ---
 
-## 📁 Project Structure
+## Key Features
 
-```
-Inai/
-├── src/
-│   ├── app/                # Expo Router screens & layout
-│   │   ├── _layout.tsx     # Root tab layout navigation
-│   │   ├── index.tsx       # Main daily schedule & medicine tracker screen
-│   │   └── explore.tsx     # Medication list & settings screen
-│   ├── components/         # Reusable UI & accessible components
-│   │   ├── ui/             # Core UI elements (collapsible, icons, badges)
-│   │   ├── themed-text.tsx # Senior-friendly accessible text component
-│   │   └── themed-view.tsx # Theme-aware background views
-│   ├── constants/          # Theme colors, typography, spacing, and layout bounds
-│   └── hooks/              # Custom React hooks (useTheme, useColorScheme)
-├── assets/                 # App icons, splash screens, and images
-├── app.json                # Expo project configuration
-└── package.json            # Project dependencies & scripts
-```
+### Daily Routine Dashboard (`Today`)
+- Personalized greeting and daily date header.
+- Scheduled medicines grouped by routine slot (**Morning**, **Afternoon**, **Evening**, **Bedtime**).
+- One-tap logging to mark doses as **Taken** or **Skipped**, with confirmation safeguards for batch skips.
+- Quick view and logging access for today's blood sugar readings.
 
----
+### Medication Management (`Medicines`)
+- Add, edit, and remove maintenance prescriptions with dosage, intake instructions, and notes.
+- Multi-slot daily scheduling with customizable reminder times and days of the week.
+- Automatic local notification syncing whenever prescriptions or schedules change.
 
-## 🚀 Getting Started
+### Blood Sugar Tracking (`Sugar`)
+- Log blood glucose readings (`mg/dL`) with clinical context: **Fasting**, **Before Meal**, **After Meal**, **Bedtime**, or **Random Check**.
+- Automatic ADA-aligned status badges (**Low Sugar**, **Normal**, **Slightly Elevated**, **High Sugar**) pairing icons, labels, and color.
+- Visual trend bar graph, paginated history, and customizable check reminders.
 
-### Prerequisites
+### Blood Pressure Tracking (`BP`)
+- Record systolic/diastolic readings (`mmHg`), pulse (`bpm`), measurement arm (`left` / `right`), and notes.
+- Automatic clinical categorization (**Normal**, **Elevated**, **Stage 1 High**, **Stage 2 High**, **Crisis High**).
+- Visual trend bar graph, paginated history, and customizable check reminders.
 
-Ensure you have [Node.js](https://nodejs.org/) installed (v18 or newer recommended).
+### Unified History & Doctor PDF Reports (`History`)
+- Consolidated, filterable, paginated timeline across medicines, blood sugar, and blood pressure logs.
+- Built-in **PDF Health Report Export** (`expo-print` + `expo-sharing`) generating clean, printable doctor-visit summaries for all records or individual categories.
 
-### 1. Install Dependencies
+### Offline Local Reminders
+- Local scheduled alarms powered by `@notifee/react-native` with dedicated Android channels (**Medicine**, **Meal**, **Blood Pressure**, **Blood Sugar**).
+- Foreground and background notification actions (**Mark as Taken**, **Mark as Done**, **Remind in 10m**).
+- Works offline, in the background, and when the phone is locked.
 
-```bash
-npm install
-```
-
-### 2. Start the Development Server
-
-```bash
-npx expo start
-```
-
-In the interactive CLI output, choose how to run the app:
-- Press `a` to run on an **Android Emulator** or connected Android device
-- Press `i` to run on an **iOS Simulator** (macOS required)
-- Press `w` to run in the **Web Browser**
-- Scan the QR code with **Expo Go** (Android) or the Camera app (iOS)
+### Personalization & Theme
+- Warm **Light Mode** (linen & ivory) and **Dark Mode** (deep warm slate) persisted locally.
+- Editable profile name used in daily greetings and exported PDF reports.
+- Built-in over-the-air update prompt via `expo-updates`.
 
 ---
 
-## 🗺️ My Roadmap & Next Steps
+## Tech Stack
 
-- [ ] **Phase 1: Medication Data Model & Local State** — Define data structures for pills, doses, daily schedules, and inventory counts.
-- [ ] **Phase 2: Local Notifications (`expo-notifications`)** — Configure recurring dose alarms for each time slot.
-- [ ] **Phase 3: Persistent Storage (`AsyncStorage` / SQLite)** — Save medicine logs locally across app launches.
-- [ ] **Phase 4: Doctor / Caregiver Summary** — Add a clean summary view to show her doctor during visits.
+| Layer | Technology |
+| --- | --- |
+| **Framework** | Expo SDK 57 (`~57.0.20`), React Native `0.86.3`, React `19.2.3` |
+| **Language** | TypeScript `6.0.3` (Strict Mode) |
+| **Navigation** | Expo Router (`~57.0.19`) with typed routes & custom animated bottom tab bar |
+| **Styling** | NativeWind `4.2.7` & Tailwind CSS `3.4.19` |
+| **Local Database** | `expo-sqlite` (`~57.0.4`) |
+| **State Management** | Zustand `5.0.15` (lightweight UI/session state) |
+| **Notifications** | `@notifee/react-native` `9.1.8` |
+| **PDF & File Export** | `expo-print`, `expo-sharing`, `expo-file-system` |
+| **Motion & Gestures** | `react-native-reanimated`, `react-native-gesture-handler` |
+| **Updates & Builds** | `expo-updates`, EAS Build |
 
 ---
 
-## 📄 License
+## Architecture
 
-Private personal project built with love for my family.
+<p align="center">
+  <img src="./assets/readme/architecture-diagram.svg" alt="Inai SOLID Layered Offline-First Architecture" width="100%" />
+</p>
+
+- **Offline-First & Private**: SQLite (`src/database/schema.ts`) is the single source of truth for all persistent records (`user_profiles`, `medicines`, `medicine_schedules`, `medicine_logs`, `meals`, `meal_logs`, `blood_pressure_logs`, `blood_sugar_logs`, `reminders`, and `app_settings`). No external backend or cloud account is required.
+- **Decoupled Notifications**: Business services depend on the `INotificationProvider` interface rather than calling `@notifee/react-native` directly.
+- **Lightweight Client State**: Zustand (`src/store/app.store.ts`) manages only session/UI state such as database readiness, refresh triggers, active theme, and user display name.
+
+---
+
+## Design System & Accessibility
+
+<p align="center">
+  <img src="./assets/readme/color-palette.svg" alt="Inai Warm and Accessible Color Palette" width="100%" />
+</p>
+
+Visual and interaction guidelines are documented in [`DESIGN.md`](./DESIGN.md):
+
+- **Warm, Calm Visual Identity**: Soft warm linen/ivory surfaces, muted calming sage accents, and deep warm charcoal text—strictly **no gradients**.
+- **WCAG AA Readability**: Large, legible typography, generous spacing, and high-contrast solid surfaces.
+- **Multi-Cue Status Indicators**: Health and dose statuses always pair descriptive text, iconography, and color rather than relying on color alone.
+- **Comfortable Touch Targets**: Minimum `44×44 px` interactive controls and subtle, purposeful transitions.
+
+---
+
+## Getting Started
+
+Ready to run or build Inai locally? Follow the step-by-step instructions in **[SETUP.md](./SETUP.md)**.
+
+---
+
+## License
+
+This project is licensed under the MIT License. See [`LICENSE`](./LICENSE) for details.
