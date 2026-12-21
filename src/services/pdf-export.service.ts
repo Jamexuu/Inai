@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { BloodSugarLog, BloodPressureLog, MedicineWithSchedules, MedicineLog } from '@/types';
-import { getSugarCategory, getSugarCategoryStyle, getSugarContextLabel } from '@/utils/sugar.utils';
+import { getSugarCategory, getSugarCategoryStyle } from '@/utils/sugar.utils';
 import { getBPCategory, getBPCategoryStyle } from '@/utils/bp.utils';
 import { formatTo12Hour } from '@/utils/date.utils';
 import { bloodSugarService } from './blood-sugar.service';
@@ -204,7 +204,7 @@ export class PdfExportService {
     if (reportType === 'all' || reportType === 'sugar') {
       const rows = allSugar
         .map((log) => {
-          const cat = getSugarCategory(log.level, log.context);
+          const cat = getSugarCategory(log.level);
           const style = getSugarCategoryStyle(cat);
           const d = new Date(log.loggedAt);
           const dateFormatted = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -219,7 +219,6 @@ export class PdfExportService {
             <tr>
               <td>${dateFormatted} ${timeFormatted}</td>
               <td class="bold">${log.level} mg/dL</td>
-              <td>${getSugarContextLabel(log.context)}</td>
               <td><span class="badge ${badgeColorClass}">${style.label}</span></td>
               <td>${log.notes || '—'}</td>
             </tr>
@@ -238,7 +237,6 @@ export class PdfExportService {
                 <tr>
                   <th>Date & Time</th>
                   <th>Glucose Level</th>
-                  <th>Context</th>
                   <th>Status</th>
                   <th>Notes</th>
                 </tr>

@@ -30,7 +30,6 @@ import { formatTo12Hour, parseTo24Hour } from '@/utils/date.utils';
 import {
   getSugarCategory,
   getSugarCategoryStyle,
-  getSugarContextLabel,
 } from '@/utils/sugar.utils';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -153,7 +152,7 @@ export default function SugarScreen() {
   };
 
   const latestLog = logs[0] || null;
-  const latestCategory = latestLog ? getSugarCategory(latestLog.level, latestLog.context) : null;
+  const latestCategory = latestLog ? getSugarCategory(latestLog.level) : null;
   const latestStyle = latestCategory ? getSugarCategoryStyle(latestCategory) : null;
 
   // Pagination calculations
@@ -260,9 +259,6 @@ export default function SugarScreen() {
                   </Text>
                   <Text className="text-base font-semibold text-umber dark:text-umber-dark">
                     mg/dL
-                  </Text>
-                  <Text className="text-xs font-bold text-sage dark:text-sage-dark ml-2">
-                    · {getSugarContextLabel(latestLog.context)}
                   </Text>
                 </View>
 
@@ -424,7 +420,7 @@ export default function SugarScreen() {
             ) : (
               <View className="gap-2.5">
                 {paginatedLogs.map((log) => {
-                  const category = getSugarCategory(log.level, log.context);
+                  const category = getSugarCategory(log.level);
                   const style = getSugarCategoryStyle(category);
                   const dateObj = new Date(log.loggedAt);
                   const formattedDate = dateObj.toLocaleDateString(undefined, {
@@ -458,18 +454,11 @@ export default function SugarScreen() {
                         </View>
                       </View>
 
-                      {/* Meta row: Context, Date, Time */}
+                      {/* Meta row: Date, Time */}
                       <View className="flex-row items-center justify-between">
-                        <View className="flex-row items-center gap-2 flex-wrap">
-                          <View className="bg-surface dark:bg-surface-dark px-2 py-0.5 rounded-md border border-subtle-border dark:border-subtle-border-dark">
-                            <Text className="text-xs font-semibold text-charcoal dark:text-charcoal-dark">
-                              {getSugarContextLabel(log.context)}
-                            </Text>
-                          </View>
-                          <Text className="text-sm font-semibold text-umber dark:text-umber-dark">
-                            {formattedDate} at {formattedTime}
-                          </Text>
-                        </View>
+                        <Text className="text-sm font-semibold text-umber dark:text-umber-dark">
+                          {formattedDate} at {formattedTime}
+                        </Text>
                         <Ionicons name="pencil" size={18} color={colors.textSecondary} />
                       </View>
 
