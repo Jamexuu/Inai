@@ -62,14 +62,16 @@ export const AddHealthReminderModal: React.FC<AddHealthReminderModalProps> = ({
         setLabel(initialReminder.label);
         setTime(initialReminder.reminderTime || '08:00');
       } else {
-        setLabel(presets[0]);
+        setLabel(type === 'bp' ? BP_PRESETS[0] : SUGAR_PRESETS[0]);
         setTime(type === 'bp' ? '08:00' : '07:30');
       }
       setError(null);
+      setIsSubmitting(false);
     }
   }, [visible, initialReminder, type]);
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
     const trimmed = label.trim();
     if (!trimmed) {
       setError('Please provide a title or purpose for this reminder.');

@@ -1,17 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  Modal,
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { parse12HourParts } from '@/utils/date.utils';
-import { PrimaryButton } from './primary-button';
-import { ScalePressable } from './scale-pressable';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme } from "@/hooks/use-theme";
+import { parse12HourParts } from "@/utils/date.utils";
+import { Ionicons } from "@expo/vector-icons";
+import React, { useEffect, useRef, useState } from "react";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { PrimaryButton } from "./primary-button";
+import { ScalePressable } from "./scale-pressable";
 
 interface ScrollableTimePickerModalProps {
   visible: boolean;
@@ -21,41 +15,47 @@ interface ScrollableTimePickerModalProps {
 }
 
 const HOURS = Array.from({ length: 12 }, (_, i) => i + 1); // 1 to 12
-const MINUTES = Array.from({ length: 60 }, (_, i) => i.toString().padStart(2, '0')); // 00 to 59
-const PERIODS: ('AM' | 'PM')[] = ['AM', 'PM'];
+const MINUTES = Array.from({ length: 60 }, (_, i) =>
+  i.toString().padStart(2, "0"),
+); // 00 to 59
+const PERIODS: ("AM" | "PM")[] = ["AM", "PM"];
 
 const ITEM_HEIGHT = 46;
 
-export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps> = ({
-  visible,
-  value,
-  onConfirm,
-  onClose,
-}) => {
+export const ScrollableTimePickerModal: React.FC<
+  ScrollableTimePickerModalProps
+> = ({ visible, value, onConfirm, onClose }) => {
   const colors = useTheme();
   const [selectedHour, setSelectedHour] = useState<number>(8);
-  const [selectedMinute, setSelectedMinute] = useState<string>('00');
-  const [selectedPeriod, setSelectedPeriod] = useState<'AM' | 'PM'>('AM');
+  const [selectedMinute, setSelectedMinute] = useState<string>("00");
+  const [selectedPeriod, setSelectedPeriod] = useState<"AM" | "PM">("AM");
 
   const hourScrollRef = useRef<ScrollView>(null);
   const minuteScrollRef = useRef<ScrollView>(null);
 
   // Sync state whenever modal opens with current value
   useEffect(() => {
-    if (visible) {
-      const parts = parse12HourParts(value);
-      setSelectedHour(parts.hour);
-      setSelectedMinute(parts.minute.toString().padStart(2, '0'));
-      setSelectedPeriod(parts.period);
+    if (!visible) return;
+    const parts = parse12HourParts(value);
+    setSelectedHour(parts.hour);
+    setSelectedMinute(parts.minute.toString().padStart(2, "0"));
+    setSelectedPeriod(parts.period);
 
-      // Scroll columns to current positions after mount
-      setTimeout(() => {
-        const hourIndex = Math.max(0, parts.hour - 1);
-        const minIndex = Math.max(0, parts.minute);
-        hourScrollRef.current?.scrollTo({ y: hourIndex * ITEM_HEIGHT, animated: false });
-        minuteScrollRef.current?.scrollTo({ y: minIndex * ITEM_HEIGHT, animated: false });
-      }, 100);
-    }
+    // Scroll columns to current positions after mount
+    const timer = setTimeout(() => {
+      const hourIndex = Math.max(0, parts.hour - 1);
+      const minIndex = Math.max(0, parts.minute);
+      hourScrollRef.current?.scrollTo({
+        y: hourIndex * ITEM_HEIGHT,
+        animated: false,
+      });
+      minuteScrollRef.current?.scrollTo({
+        y: minIndex * ITEM_HEIGHT,
+        animated: false,
+      });
+    }, 100);
+
+    return () => clearTimeout(timer);
   }, [visible, value]);
 
   const handleConfirm = () => {
@@ -72,7 +72,8 @@ export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps>
       animationType="slide"
       transparent={true}
       statusBarTranslucent={true}
-      onRequestClose={onClose}>
+      onRequestClose={onClose}
+    >
       <View className="flex-1 bg-black/60 justify-end">
         <Pressable
           className="flex-1"
@@ -82,9 +83,10 @@ export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps>
         />
 
         <SafeAreaView
-          edges={['bottom']}
+          edges={["bottom"]}
           style={{ backgroundColor: colors.backgroundCard }}
-          className="rounded-t-3xl border-t border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-5 pb-6 gap-4">
+          className="rounded-t-3xl border-t border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-5 pb-6 gap-4"
+        >
           {/* Header */}
           <View className="flex-row justify-between items-center">
             <View>
@@ -92,15 +94,16 @@ export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps>
                 Set Reminder Time
               </Text>
               <Text className="text-sm font-normal text-umber dark:text-umber-dark">
-                Scroll or tap to choose the exact time.
+                Scroll and tap to choose the exact time.
               </Text>
             </View>
             <ScalePressable
               onPress={onClose}
               scaleTo={0.9}
-              className="p-2 -mr-2 active:opacity-70"
+              className="min-w-[44px] min-h-[44px] items-center justify-center -mr-2 active:opacity-70"
               accessibilityLabel="Close time picker"
-              accessibilityRole="button">
+              accessibilityRole="button"
+            >
               <Ionicons name="close" size={24} color={colors.textSecondary} />
             </ScalePressable>
           </View>
@@ -117,13 +120,16 @@ export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps>
           <View className="flex-row justify-between bg-canvas dark:bg-canvas-dark rounded-2xl border border-subtle-border dark:border-subtle-border-dark p-2 h-[220px]">
             {/* Hours Column (1-12) */}
             <View className="flex-1 items-center">
-              <Text className="text-xs font-bold text-umber dark:text-umber-dark mb-1">Hour</Text>
+              <Text className="text-xs font-bold text-umber dark:text-umber-dark mb-1">
+                Hour
+              </Text>
               <ScrollView
                 ref={hourScrollRef}
                 showsVerticalScrollIndicator={false}
                 snapToInterval={ITEM_HEIGHT}
                 decelerationRate="fast"
-                className="w-full">
+                className="w-full"
+              >
                 {HOURS.map((h) => {
                   const isSelected = selectedHour === h;
                   return (
@@ -131,17 +137,19 @@ export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps>
                       key={h}
                       onPress={() => setSelectedHour(h)}
                       style={{ height: ITEM_HEIGHT }}
-                      className={`rounded-xl items-center justify-center my-0.5 ${
+                      className={`rounded-xl items-center justify-center ${
                         isSelected
-                          ? 'bg-sage dark:bg-sage-dark'
-                          : 'active:bg-card-selected'
-                      }`}>
+                          ? "bg-sage dark:bg-sage-dark"
+                          : "active:bg-card-selected"
+                      }`}
+                    >
                       <Text
                         className={`text-lg ${
                           isSelected
-                            ? 'font-bold text-white'
-                            : 'font-semibold text-charcoal dark:text-charcoal-dark'
-                        }`}>
+                            ? "font-bold text-white"
+                            : "font-semibold text-charcoal dark:text-charcoal-dark"
+                        }`}
+                      >
                         {h}
                       </Text>
                     </Pressable>
@@ -155,13 +163,16 @@ export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps>
 
             {/* Minutes Column (00-59) */}
             <View className="flex-1 items-center">
-              <Text className="text-xs font-bold text-umber dark:text-umber-dark mb-1">Minute</Text>
+              <Text className="text-xs font-bold text-umber dark:text-umber-dark mb-1">
+                Minute
+              </Text>
               <ScrollView
                 ref={minuteScrollRef}
                 showsVerticalScrollIndicator={false}
                 snapToInterval={ITEM_HEIGHT}
                 decelerationRate="fast"
-                className="w-full">
+                className="w-full"
+              >
                 {MINUTES.map((m) => {
                   const isSelected = selectedMinute === m;
                   return (
@@ -169,17 +180,19 @@ export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps>
                       key={m}
                       onPress={() => setSelectedMinute(m)}
                       style={{ height: ITEM_HEIGHT }}
-                      className={`rounded-xl items-center justify-center my-0.5 ${
+                      className={`rounded-xl items-center justify-center ${
                         isSelected
-                          ? 'bg-sage dark:bg-sage-dark'
-                          : 'active:bg-card-selected'
-                      }`}>
+                          ? "bg-sage dark:bg-sage-dark"
+                          : "active:bg-card-selected"
+                      }`}
+                    >
                       <Text
                         className={`text-lg ${
                           isSelected
-                            ? 'font-bold text-white'
-                            : 'font-semibold text-charcoal dark:text-charcoal-dark'
-                        }`}>
+                            ? "font-bold text-white"
+                            : "font-semibold text-charcoal dark:text-charcoal-dark"
+                        }`}
+                      >
                         {m}
                       </Text>
                     </Pressable>
@@ -193,7 +206,9 @@ export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps>
 
             {/* Period Column (AM / PM) */}
             <View className="w-20 items-center justify-center">
-              <Text className="text-xs font-bold text-umber dark:text-umber-dark mb-3">AM / PM</Text>
+              <Text className="text-xs font-bold text-umber dark:text-umber-dark mb-3">
+                AM / PM
+              </Text>
               <View className="w-full gap-2">
                 {PERIODS.map((p) => {
                   const isSelected = selectedPeriod === p;
@@ -205,15 +220,17 @@ export const ScrollableTimePickerModal: React.FC<ScrollableTimePickerModalProps>
                       style={{ height: ITEM_HEIGHT }}
                       className={`rounded-xl items-center justify-center ${
                         isSelected
-                          ? 'bg-sage dark:bg-sage-dark border border-sage dark:border-sage-dark'
-                          : 'bg-surface dark:bg-surface-dark border border-subtle-border dark:border-subtle-border-dark'
-                      }`}>
+                          ? "bg-sage dark:bg-sage-dark border border-sage dark:border-sage-dark"
+                          : "bg-surface dark:bg-surface-dark border border-subtle-border dark:border-subtle-border-dark"
+                      }`}
+                    >
                       <Text
                         className={`text-base ${
                           isSelected
-                            ? 'font-bold text-white'
-                            : 'font-semibold text-charcoal dark:text-charcoal-dark'
-                        }`}>
+                            ? "font-bold text-white"
+                            : "font-semibold text-charcoal dark:text-charcoal-dark"
+                        }`}
+                      >
                         {p}
                       </Text>
                     </ScalePressable>

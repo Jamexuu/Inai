@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal,
   View,
@@ -36,6 +36,14 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (visible) {
+      setSelectedType(initialType);
+      setExportError(null);
+      setIsExporting(false);
+    }
+  }, [visible, initialType]);
+
   const reportOptions: Array<{
     type: ReportType;
     recordName: string;
@@ -50,15 +58,15 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
       title: 'Complete Health Report',
       description: 'Blood sugar, blood pressure, and medicine adherence in one unified PDF document.',
       icon: 'document-text',
-      iconColor: '#3D5A50',
+      iconColor: colors.primary,
     },
     {
       type: 'sugar',
       recordName: 'blood_sugar',
       title: 'Blood Sugar Report',
-      description: 'Glucose levels, measurement contexts, and weekly/monthly trends for your doctor.',
+      description: 'Glucose readings, status categories, and weekly/monthly averages for your doctor.',
       icon: 'water',
-      iconColor: '#C46849',
+      iconColor: colors.secondary,
     },
     {
       type: 'bp',
@@ -66,7 +74,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
       title: 'Blood Pressure Report',
       description: 'Systolic, diastolic, and pulse readings with clinical categories and averages.',
       icon: 'heart',
-      iconColor: '#3D5A50',
+      iconColor: colors.primary,
     },
     {
       type: 'medicines',
@@ -74,11 +82,12 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
       title: 'Medicine Intake Report',
       description: 'Complete log of taken, skipped, and scheduled prescription doses.',
       icon: 'medkit',
-      iconColor: '#2E684D',
+      iconColor: colors.success,
     },
   ];
 
   const handleExportShare = async () => {
+    if (isExporting) return;
     setIsExporting(true);
     setExportError(null);
     try {
