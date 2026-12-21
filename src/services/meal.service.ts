@@ -6,6 +6,7 @@ import {
 } from '@/repositories';
 import { Meal, MealLog, MealStatus, MealType, TodayMealDose } from '@/types';
 import { INotificationProvider, notificationProvider } from '@/notifications';
+import { formatDateToYMD, generateUniqueId } from '@/utils/date.utils';
 
 export class MealService {
   private customNotifier?: INotificationProvider;
@@ -27,7 +28,7 @@ export class MealService {
   }
 
   async getTodayMeals(datePrefix?: string): Promise<TodayMealDose[]> {
-    const prefix = datePrefix ?? new Date().toISOString().substring(0, 10);
+    const prefix = datePrefix ?? formatDateToYMD();
     return this.mealLogRepo.getTodayMeals(prefix);
   }
 
@@ -37,9 +38,8 @@ export class MealService {
     mealId?: string;
     notes?: string;
   }): Promise<MealLog> {
-    const logId = `meal_log_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     return this.mealLogRepo.logMeal({
-      id: logId,
+      id: generateUniqueId('meal_log'),
       mealId: params.mealId,
       mealType: params.mealType,
       status: params.status,
@@ -57,7 +57,7 @@ export class MealService {
     label: string;
     notes?: string;
   }): Promise<Meal> {
-    const mealId = `meal_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const mealId = generateUniqueId('meal');
     const created = await this.mealRepo.create({
       id: mealId,
       mealType: params.mealType,
@@ -75,7 +75,7 @@ export class MealService {
         targetTime: created.targetTime,
       });
     } catch (e) {
-      console.warn('Failed to schedule meal reminder:', e);
+      if (__DEV__) console.warn('Failed to schedule meal reminder:', e);
     }
 
     return created;
@@ -95,7 +95,7 @@ export class MealService {
         });
       }
     } catch (e) {
-      console.warn('Failed to reschedule meal reminder:', e);
+      if (__DEV__) console.warn('Failed to reschedule meal reminder:', e);
     }
 
     return updated;
@@ -105,15 +105,17 @@ export class MealService {
     try {
       await this.notifier?.cancelMealReminder(mealId);
     } catch (e) {
-      console.warn('Failed to cancel meal reminder:', e);
+      if (__DEV__) console.warn('Failed to cancel meal reminder:', e);
     }
     return this.mealRepo.delete(mealId);
   }
 
   async syncAllMealReminders(): Promise<void> {
     const meals = await this.mealRepo.getAll();
+    const activeIds = new Set<string>();
     for (const m of meals) {
       if (m.isActive) {
+        activeIds.add(`meal_${m.id}`);
         try {
           await this.notifier?.scheduleMealReminder({
             id: m.id,
@@ -122,8 +124,21 @@ export class MealService {
             targetTime: m.targetTime,
           });
         } catch (e) {
-          console.warn('Error syncing meal reminder:', e);
+          if (__DEV__) console.warn('Error syncing meal reminder:', e);
         }
+      }
+    }
+
+    if (this.notifier?.getScheduledTriggerIds) {
+      try {
+        const triggerIds = await this.notifier.getScheduledTriggerIds();
+        for (const id of triggerIds) {
+          if (id.startsWith('meal_') && !activeIds.has(id)) {
+            await this.notifier.cancelMealReminder(id.replace(/^meal_/, ''));
+          }
+        }
+      } catch (e) {
+        if (__DEV__) console.warn('Failed to clean up orphaned meal reminders:', e);
       }
     }
   }

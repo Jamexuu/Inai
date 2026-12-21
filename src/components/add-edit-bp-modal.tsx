@@ -100,8 +100,19 @@ export const AddEditBPModal: React.FC<AddEditBPModalProps> = ({
   const yesterdayYMD = getYesterdayYMD();
 
   const handleSave = async (saveAndAddAnother = false) => {
+    if (isSubmitting) return;
     if (!sysNum || !diaNum || sysNum < 50 || sysNum > 260 || diaNum < 30 || diaNum > 160) {
       setError('Please enter valid blood pressure numbers (e.g. 120 / 80).');
+      return;
+    }
+    if (diaNum >= sysNum) {
+      setError('Systolic (top number) must be higher than diastolic (bottom number).');
+      return;
+    }
+    const trimmedPulse = pulse.trim();
+    const pulseNum = trimmedPulse ? parseInt(trimmedPulse, 10) : NaN;
+    if (trimmedPulse && (isNaN(pulseNum) || pulseNum < 30 || pulseNum > 220)) {
+      setError('Please enter a valid pulse between 30 and 220 bpm, or leave it blank.');
       return;
     }
 
@@ -117,8 +128,6 @@ export const AddEditBPModal: React.FC<AddEditBPModalProps> = ({
       const combinedIso = !isNaN(localDate.getTime())
         ? localDate.toISOString()
         : `${selectedDate}T${canonicalTime}:00.000Z`;
-
-      const pulseNum = parseInt(pulse, 10);
 
       if (isEditing && initialLog) {
         await bloodPressureService.updateLog({

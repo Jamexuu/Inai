@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { useColorScheme as useRNColorScheme } from 'react-native';
 import { useAppStore } from '@/store/app.store';
 import { syncAppTheme } from '@/utils/theme.utils';
 

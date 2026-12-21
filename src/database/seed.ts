@@ -15,6 +15,7 @@ export function seedInitialDataIfEmpty(): Promise<void> {
   }
 
   globalThis.__inai_seed_promise__ = (async () => {
+    try {
     const db = getDatabase();
 
     // 1. Medicines
@@ -213,6 +214,10 @@ export function seedInitialDataIfEmpty(): Promise<void> {
           );
         }
       });
+    }
+    } catch (error) {
+      globalThis.__inai_seed_promise__ = undefined;
+      throw error;
     }
   })();
 

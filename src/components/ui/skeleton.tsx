@@ -68,7 +68,7 @@ export const SkeletonBox: React.FC<SkeletonBoxProps> = ({
 export const HomeSkeleton: React.FC = () => (
   <View className="gap-3 pt-1">
     {/* Hero Card Skeleton */}
-    <View className="rounded-2xl border-2 border-subtle-border bg-card p-4 gap-2.5">
+    <View className="rounded-2xl border-2 border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-4 gap-2.5">
       <View className="flex-row justify-between items-center">
         <SkeletonBox width={120} height={14} />
         <SkeletonBox width={65} height={16} />
@@ -87,7 +87,7 @@ export const HomeSkeleton: React.FC = () => (
     </View>
 
     {/* Medicine Cards */}
-    <View className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-4 gap-2.5">
+    <View className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-4 gap-2.5">
       <View className="flex-row justify-between items-center">
         <SkeletonBox width={120} height={20} />
         <SkeletonBox width={75} height={32} borderRadius={10} />
@@ -96,7 +96,7 @@ export const HomeSkeleton: React.FC = () => (
       <SkeletonBox width="70%" height={14} />
     </View>
 
-    <View className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-4 gap-2.5">
+    <View className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-4 gap-2.5">
       <View className="flex-row justify-between items-center">
         <SkeletonBox width={140} height={20} />
         <SkeletonBox width={75} height={32} borderRadius={10} />
@@ -111,7 +111,7 @@ export const HomeSkeleton: React.FC = () => (
     </View>
 
     {/* Sugar Card */}
-    <View className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-3.5 flex-row justify-between items-center">
+    <View className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-3.5 flex-row justify-between items-center">
       <View className="flex-row items-center gap-3 flex-1">
         <SkeletonBox width={44} height={44} borderRadius={12} />
         <View className="gap-1.5 flex-1">
@@ -137,7 +137,7 @@ export const MedicinesSkeleton: React.FC = () => (
     {[1, 2, 3].map((key) => (
       <View
         key={key}
-        className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-4 gap-2.5">
+        className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-4 gap-2.5">
         <View className="flex-row justify-between items-start">
           <View className="gap-1.5 flex-1 pr-2">
             <SkeletonBox width="55%" height={22} />
@@ -167,7 +167,7 @@ export const MealsSkeleton: React.FC = () => (
     {[1, 2, 3, 4].map((key) => (
       <View
         key={key}
-        className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-3.5 gap-2">
+        className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-3.5 gap-2">
         <View className="flex-row items-center gap-3">
           <SkeletonBox width={44} height={44} borderRadius={12} />
           <View className="gap-1.5 flex-1">
@@ -188,7 +188,7 @@ export const MealsSkeleton: React.FC = () => (
 export const SugarSkeleton: React.FC = () => (
   <View className="gap-3 pt-1">
     {/* Trend Graph Skeleton */}
-    <View className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-4 gap-3">
+    <View className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-4 gap-3">
       <SkeletonBox width={140} height={18} />
       <View className="flex-row gap-2.5">
         <SkeletonBox width="48%" height={64} borderRadius={12} />
@@ -198,7 +198,7 @@ export const SugarSkeleton: React.FC = () => (
       <SkeletonBox width="100%" height={150} borderRadius={12} />
     </View>
     {/* Latest Reading Skeleton */}
-    <View className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-4 gap-2">
+    <View className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-4 gap-2">
       <SkeletonBox width={120} height={16} />
       <SkeletonBox width={140} height={36} />
       <SkeletonBox width="100%" height={20} />
@@ -212,7 +212,7 @@ export const SugarSkeleton: React.FC = () => (
 export const BPSkeleton: React.FC = () => (
   <View className="gap-3 pt-1">
     {/* Trend Graph Skeleton */}
-    <View className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-4 gap-3">
+    <View className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-4 gap-3">
       <SkeletonBox width={140} height={18} />
       <View className="flex-row gap-2.5">
         <SkeletonBox width="48%" height={64} borderRadius={12} />
@@ -222,7 +222,7 @@ export const BPSkeleton: React.FC = () => (
       <SkeletonBox width="100%" height={150} borderRadius={12} />
     </View>
     {/* Alarms Card Skeleton */}
-    <View className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-4 gap-2">
+    <View className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-4 gap-2">
       <SkeletonBox width={140} height={18} />
       <SkeletonBox width="100%" height={44} borderRadius={12} />
       <SkeletonBox width="100%" height={44} borderRadius={12} />
@@ -246,7 +246,7 @@ export const HistorySkeleton: React.FC = () => (
     {[1, 2, 3].map((key) => (
       <View
         key={key}
-        className="rounded-2xl border-[1.5px] border-subtle-border bg-card p-4 flex-row justify-between items-center">
+        className="rounded-2xl border-[1.5px] border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark p-4 flex-row justify-between items-center">
         <View className="flex-row items-center gap-2.5 flex-1 pr-2">
           <SkeletonBox width={36} height={36} borderRadius={10} />
           <View className="gap-1 flex-1">

@@ -6,9 +6,33 @@ import notifee, {
   TimestampTrigger,
   TriggerType,
 } from '@notifee/react-native';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { INotificationProvider, MedicineReminderPayload } from './notification-provider.interface';
-import { parseTo24Hour } from '@/utils/date.utils';
+import { ALL_DAYS, DayCode, parseDaysOfWeekString, parseTo24Hour } from '@/utils/date.utils';
+
+const DAY_CODE_TO_JS_DAY: Record<DayCode, number> = {
+  SUN: 0,
+  MON: 1,
+  TUE: 2,
+  WED: 3,
+  THU: 4,
+  FRI: 5,
+  SAT: 6,
+};
+
+function getNextTriggerForWeekday(dayCode: DayCode, hour: number, minute: number): Date {
+  const now = new Date();
+  const targetJsDay = DAY_CODE_TO_JS_DAY[dayCode];
+  const trigger = new Date(now);
+  trigger.setHours(hour, minute, 0, 0);
+
+  let daysAhead = (targetJsDay - now.getDay() + 7) % 7;
+  if (daysAhead === 0 && trigger.getTime() <= now.getTime()) {
+    daysAhead = 7;
+  }
+  trigger.setDate(trigger.getDate() + daysAhead);
+  return trigger;
+}
 
 export const MEDICINE_CHANNEL_ID = 'inai_medicine_reminders';
 export const MEDICINE_CHANNEL_NAME = 'Medicine Reminders';
@@ -30,7 +54,48 @@ export class NotifeeNotificationProvider implements INotificationProvider {
   private channelsCreated = false;
 
   private async ensureChannels(): Promise<void> {
-    if (this.channelsCreated || Platform.OS !== 'android') return;
+    if (this.channelsCreated) return;
+
+    if (Platform.OS === 'ios') {
+      try {
+        await notifee.setNotificationCategories([
+          {
+            id: 'medicine_reminder',
+            actions: [
+              { id: 'mark_taken', title: 'Mark as Taken' },
+              { id: 'snooze_10', title: 'Remind in 10m' },
+            ],
+          },
+          {
+            id: 'meal_reminder',
+            actions: [
+              { id: 'mark_meal_done', title: 'Mark as Done' },
+              { id: 'snooze_10', title: 'Remind in 10m' },
+            ],
+          },
+          {
+            id: 'bp_reminder',
+            actions: [
+              { id: 'open_bp_log', title: 'Log Blood Pressure', foreground: true },
+              { id: 'snooze_10', title: 'Remind in 10m' },
+            ],
+          },
+          {
+            id: 'sugar_reminder',
+            actions: [
+              { id: 'open_sugar_log', title: 'Log Blood Sugar', foreground: true },
+              { id: 'snooze_10', title: 'Remind in 10m' },
+            ],
+          },
+        ]);
+        this.channelsCreated = true;
+      } catch (e) {
+        console.warn('Failed to register iOS notification categories:', e);
+      }
+      return;
+    }
+
+    if (Platform.OS !== 'android') return;
 
     try {
       // 1. Medicine Reminder Channel (Standard notification banner, single chime, gentle vibration)
@@ -106,33 +171,23 @@ export class NotifeeNotificationProvider implements INotificationProvider {
 
     const canonicalTime = parseTo24Hour(reminder.reminderTime);
     const [hourStr, minuteStr] = canonicalTime.split(':');
-    const hour = parseInt(hourStr, 10);
-    const minute = parseInt(minuteStr, 10);
+    const hour = parseInt(hourStr, 10) || 8;
+    const minute = parseInt(minuteStr, 10) || 0;
 
-    const now = new Date();
-    const triggerDate = new Date();
-    triggerDate.setHours(hour, minute, 0, 0);
-
-    // If the time already passed today, schedule for tomorrow
-    if (triggerDate.getTime() <= now.getTime()) {
-      triggerDate.setDate(triggerDate.getDate() + 1);
-    }
-
-    // Schedule exact wake-up for offline reliability
-    const trigger: TimestampTrigger = {
-      type: TriggerType.TIMESTAMP,
-      timestamp: triggerDate.getTime(),
-      repeatFrequency: RepeatFrequency.DAILY,
-      alarmManager: {
-        type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE,
-      },
-    };
-
-    const notificationId = `med_${reminder.medicineId}_${reminder.scheduleId}`;
+    const baseNotificationId = `med_${reminder.medicineId}_${reminder.scheduleId}`;
     const subtitleText = `${reminder.dosage}${reminder.instructions ? ` • ${reminder.instructions}` : ''}`;
 
-    const notificationPayload = {
-      id: notificationId,
+    const selectedDays = parseDaysOfWeekString(reminder.daysOfWeek);
+    const isEveryDay =
+      !reminder.daysOfWeek ||
+      reminder.daysOfWeek === 'ALL' ||
+      selectedDays.length === ALL_DAYS.length;
+
+    // Clear any stale triggers for this schedule (e.g., switching between daily and weekly)
+    await this.cancelMedicineReminder(baseNotificationId);
+
+    const buildPayload = (id: string) => ({
+      id,
       title: `Medicine Reminder: ${reminder.medicineName}`,
       body: `${subtitleText}\nTime to take your scheduled dose.`,
       data: {
@@ -140,7 +195,7 @@ export class NotifeeNotificationProvider implements INotificationProvider {
         scheduleId: reminder.scheduleId,
         medicineName: reminder.medicineName,
         dosage: reminder.dosage,
-        reminderTime: reminder.reminderTime,
+        reminderTime: canonicalTime,
       },
       android: {
         channelId: MEDICINE_CHANNEL_ID,
@@ -170,27 +225,67 @@ export class NotifeeNotificationProvider implements INotificationProvider {
       ios: {
         sound: 'default',
         critical: false,
+        categoryId: 'medicine_reminder',
       },
-    };
+    });
 
-    try {
-      await notifee.createTriggerNotification(notificationPayload, trigger);
-    } catch (err) {
-      console.warn('AlarmManager exact trigger failed, falling back to standard trigger:', err);
-      await notifee.createTriggerNotification(notificationPayload, {
+    const scheduleSingle = async (
+      id: string,
+      triggerDate: Date,
+      repeatFrequency: RepeatFrequency
+    ) => {
+      const payload = buildPayload(id);
+      const trigger: TimestampTrigger = {
         type: TriggerType.TIMESTAMP,
         timestamp: triggerDate.getTime(),
-        repeatFrequency: RepeatFrequency.DAILY,
-      });
+        repeatFrequency,
+        alarmManager: {
+          type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE,
+        },
+      };
+
+      try {
+        await notifee.createTriggerNotification(payload, trigger);
+      } catch (err) {
+        console.warn('AlarmManager exact trigger failed, falling back to standard trigger:', err);
+        await notifee.createTriggerNotification(payload, {
+          type: TriggerType.TIMESTAMP,
+          timestamp: triggerDate.getTime(),
+          repeatFrequency,
+        });
+      }
+    };
+
+    if (isEveryDay) {
+      const now = new Date();
+      const triggerDate = new Date();
+      triggerDate.setHours(hour, minute, 0, 0);
+      if (triggerDate.getTime() <= now.getTime()) {
+        triggerDate.setDate(triggerDate.getDate() + 1);
+      }
+      await scheduleSingle(baseNotificationId, triggerDate, RepeatFrequency.DAILY);
+    } else {
+      for (const dayCode of selectedDays) {
+        const triggerDate = getNextTriggerForWeekday(dayCode, hour, minute);
+        await scheduleSingle(`${baseNotificationId}_${dayCode}`, triggerDate, RepeatFrequency.WEEKLY);
+      }
     }
 
-    return notificationId;
+    return baseNotificationId;
   }
 
   async cancelMedicineReminder(notificationId: string): Promise<void> {
     try {
       await notifee.cancelNotification(notificationId);
       await notifee.cancelTriggerNotification(notificationId);
+      // Also cancel any weekday-suffixed triggers belonging to this schedule
+      const triggerIds = await notifee.getTriggerNotificationIds();
+      for (const id of triggerIds) {
+        if (id.startsWith(`${notificationId}_`)) {
+          await notifee.cancelNotification(id);
+          await notifee.cancelTriggerNotification(id);
+        }
+      }
     } catch (e) {
       console.warn(`Failed to cancel notification ${notificationId}:`, e);
     }
@@ -635,28 +730,29 @@ export class NotifeeNotificationProvider implements INotificationProvider {
         },
       });
     } catch (err) {
-      console.warn('Reminder trigger fallback to setTimeout display:', err);
-    }
-
-    // Safety fallback: if AlarmManager is throttled by OS for short 5s windows,
-    // ensure displayNotification fires so user is never left without feedback
-    setTimeout(async () => {
-      try {
-        const displayed = await notifee.getDisplayedNotifications();
-        const alreadyFired = displayed.some((d) => d.id === testId);
-        if (!alreadyFired) {
+      console.warn('Reminder trigger failed, falling back to delayed display:', err);
+      setTimeout(async () => {
+        try {
           await notifee.displayNotification(notificationPayload);
+        } catch (e) {
+          console.warn('Fallback test notification error:', e);
         }
-      } catch (e) {
-        console.warn('Fallback test notification error:', e);
-      }
-    }, delaySeconds * 1000);
+      }, delaySeconds * 1000);
+    }
 
     return testId;
   }
 
   async triggerTestAlarm(medicineName?: string, delaySeconds?: number): Promise<string> {
     return this.triggerTestReminder(medicineName, delaySeconds);
+  }
+
+  async getScheduledTriggerIds(): Promise<string[]> {
+    try {
+      return await notifee.getTriggerNotificationIds();
+    } catch {
+      return [];
+    }
   }
 
   async checkAlarmPermissions(): Promise<{ exactAlarmPermitted: boolean; notificationsPermitted: boolean }> {
@@ -669,7 +765,7 @@ export class NotifeeNotificationProvider implements INotificationProvider {
           : true;
       return { exactAlarmPermitted, notificationsPermitted };
     } catch {
-      return { exactAlarmPermitted: true, notificationsPermitted: true };
+      return { exactAlarmPermitted: false, notificationsPermitted: false };
     }
   }
 
@@ -680,6 +776,8 @@ export class NotifeeNotificationProvider implements INotificationProvider {
       } catch (e) {
         console.warn('Failed to open notification settings:', e);
       }
+    } else if (Platform.OS === 'ios') {
+      await Linking.openSettings().catch(() => {});
     }
   }
 
@@ -690,6 +788,8 @@ export class NotifeeNotificationProvider implements INotificationProvider {
       } catch {
         await notifee.openNotificationSettings();
       }
+    } else if (Platform.OS === 'ios') {
+      await Linking.openSettings().catch(() => {});
     }
   }
 }

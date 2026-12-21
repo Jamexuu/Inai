@@ -90,6 +90,7 @@ export const AddEditSugarModal: React.FC<AddEditSugarModalProps> = ({
   const yesterdayYMD = getYesterdayYMD();
 
   const handleSave = async (saveAndAddAnother = false) => {
+    if (isSubmitting) return;
     if (!hasValidNumber) {
       setError('Please enter a valid blood sugar reading (e.g. 100 mg/dL).');
       return;

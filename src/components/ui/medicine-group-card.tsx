@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { TodayMedicineDose } from '@/types';
 import { MedicineRoutineSlotGroup } from '@/utils/medicine-group.utils';
@@ -15,6 +15,7 @@ interface MedicineGroupCardProps {
   onTakeAll: (doses: TodayMedicineDose[]) => void;
   onSkipAll: (doses: TodayMedicineDose[], routineName: string) => void;
   onToggleDose: (dose: TodayMedicineDose) => void;
+  onResetGroup?: (doses: TodayMedicineDose[]) => void;
 }
 
 export const MedicineGroupCard: React.FC<MedicineGroupCardProps> = ({
@@ -22,6 +23,7 @@ export const MedicineGroupCard: React.FC<MedicineGroupCardProps> = ({
   onTakeAll,
   onSkipAll,
   onToggleDose,
+  onResetGroup,
 }) => {
   const colors = useTheme();
 
@@ -154,7 +156,7 @@ export const MedicineGroupCard: React.FC<MedicineGroupCardProps> = ({
                     {dose.loggedAt ? formatTo12Hour(dose.loggedAt) : 'Taken'}
                   </Text>
                 ) : isDoseSkipped ? (
-                  <Text className="text-xs font-semibold text-amber-700 dark:text-amber-500">
+                  <Text className="text-xs font-semibold text-amber dark:text-amber-dark">
                     Skipped
                   </Text>
                 ) : (
@@ -179,7 +181,7 @@ export const MedicineGroupCard: React.FC<MedicineGroupCardProps> = ({
                 ? `Take Remaining (${group.pendingCount})`
                 : `Take All (${group.totalCount} Meds)`
             }
-            icon={<Ionicons name="checkmark-sharp" size={18} color="#FFFFFF" />}
+            icon={<Ionicons name="checkmark-sharp" size={18} color={colors.primaryText} />}
             variant="primary"
             onPress={() => onTakeAll(pendingDoses)}
             className="flex-1 min-h-[48px] px-3"
@@ -210,8 +212,11 @@ export const MedicineGroupCard: React.FC<MedicineGroupCardProps> = ({
           </View>
           <ScalePressable
             onPress={() => {
-              // Untoggle / reset all back to pending
-              group.doses.forEach((d) => onToggleDose(d));
+              if (onResetGroup) {
+                onResetGroup(group.doses);
+              } else {
+                group.doses.forEach((d) => onToggleDose(d));
+              }
             }}
             scaleTo={0.94}
             opacityTo={0.75}

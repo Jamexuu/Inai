@@ -1,14 +1,18 @@
 import { getDatabase } from '@/database/database';
-import { MedicineDoseStatus, MedicineLog, TodayMedicineDose } from '@/types';
+import { DayDoseCount, MedicineDoseStatus, MedicineLog, TimeSlot, TodayMedicineDose } from '@/types';
 import { getDayCodeFromDate, isScheduledOnDay } from '@/utils/date.utils';
 
-export interface DayDoseCount {
-  dateYMD: string;
-  totalScheduled: number;
-  takenCount: number;
-  skippedCount: number;
-  isAllTaken: boolean;
-  hasActivity: boolean;
+export type { DayDoseCount };
+
+const VALID_TIME_SLOTS: ReadonlySet<string> = new Set(['morning', 'afternoon', 'evening', 'bedtime']);
+const VALID_DOSE_STATUSES: ReadonlySet<string> = new Set(['pending', 'taken', 'skipped', 'missed']);
+
+function parseTimeSlot(value: string): TimeSlot {
+  return VALID_TIME_SLOTS.has(value) ? (value as TimeSlot) : 'morning';
+}
+
+function parseDoseStatus(value: string | null): MedicineDoseStatus {
+  return value && VALID_DOSE_STATUSES.has(value) ? (value as MedicineDoseStatus) : 'pending';
 }
 
 export interface IMedicineLogRepository {
@@ -37,52 +41,60 @@ export class MedicineLogRepository implements IMedicineLogRepository {
   }): Promise<MedicineLog> {
     const db = getDatabase();
     const now = new Date().toISOString();
+    const datePrefix = entry.scheduledTime.substring(0, 10);
 
-    // Check if an existing log exists for this schedule and scheduledTime date prefix
-    const existing = await db.getFirstAsync<{ id: string }>(
-      `SELECT id FROM medicine_logs 
-       WHERE medicine_id = ? AND scheduled_time = ?;`,
-      [entry.medicineId, entry.scheduledTime]
-    );
+    let savedId = entry.id;
 
-    if (existing) {
-      await db.runAsync(
-        `UPDATE medicine_logs 
-         SET status = ?, logged_at = ?, notes = ?
-         WHERE id = ?;`,
-        [entry.status, now, entry.notes ?? null, existing.id]
-      );
+    await db.withTransactionAsync(async () => {
+      // Match first by schedule_id + day prefix, then fall back to medicine_id + exact scheduled_time
+      let existing: { id: string } | null = null;
+      if (entry.scheduleId) {
+        existing = await db.getFirstAsync<{ id: string }>(
+          `SELECT id FROM medicine_logs
+           WHERE schedule_id = ? AND substr(scheduled_time, 1, 10) = ?
+           ORDER BY logged_at DESC LIMIT 1;`,
+          [entry.scheduleId, datePrefix]
+        );
+      }
 
-      return {
-        id: existing.id,
-        medicineId: entry.medicineId,
-        scheduleId: entry.scheduleId,
-        scheduledTime: entry.scheduledTime,
-        loggedAt: now,
-        status: entry.status,
-        notes: entry.notes,
-        createdAt: now,
-      };
-    }
+      if (!existing) {
+        existing = await db.getFirstAsync<{ id: string }>(
+          `SELECT id FROM medicine_logs
+           WHERE medicine_id = ? AND scheduled_time = ?
+           ORDER BY logged_at DESC LIMIT 1;`,
+          [entry.medicineId, entry.scheduledTime]
+        );
+      }
 
-    await db.runAsync(
-      `INSERT INTO medicine_logs (
-        id, medicine_id, schedule_id, scheduled_time, logged_at, status, notes, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
-      [
-        entry.id,
-        entry.medicineId,
-        entry.scheduleId ?? null,
-        entry.scheduledTime,
-        now,
-        entry.status,
-        entry.notes ?? null,
-        now,
-      ]
-    );
+      if (existing) {
+        savedId = existing.id;
+        await db.runAsync(
+          `UPDATE medicine_logs
+           SET status = ?, logged_at = ?, notes = ?, schedule_id = COALESCE(?, schedule_id), scheduled_time = ?
+           WHERE id = ?;`,
+          [entry.status, now, entry.notes ?? null, entry.scheduleId ?? null, entry.scheduledTime, existing.id]
+        );
+      } else {
+        await db.runAsync(
+          `INSERT INTO medicine_logs (
+            id, medicine_id, schedule_id, scheduled_time, logged_at, status, notes, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
+          [
+            entry.id,
+            entry.medicineId,
+            entry.scheduleId ?? null,
+            entry.scheduledTime,
+            now,
+            entry.status,
+            entry.notes ?? null,
+            now,
+          ]
+        );
+      }
+    });
 
     return {
-      id: entry.id,
+      id: savedId,
       medicineId: entry.medicineId,
       scheduleId: entry.scheduleId,
       scheduledTime: entry.scheduledTime,
@@ -96,7 +108,7 @@ export class MedicineLogRepository implements IMedicineLogRepository {
   async getTodayDoses(datePrefix: string): Promise<TodayMedicineDose[]> {
     const db = getDatabase();
 
-    // Fetch active medicines with their active schedules
+    // Fetch active medicines with their active schedules and the latest log for that day
     const rows = await db.getAllAsync<{
       schedule_id: string;
       medicine_id: string;
@@ -110,7 +122,7 @@ export class MedicineLogRepository implements IMedicineLogRepository {
       log_status: string | null;
       log_time: string | null;
     }>(
-      `SELECT 
+      `SELECT
         s.id AS schedule_id,
         m.id AS medicine_id,
         m.name AS medicine_name,
@@ -124,10 +136,15 @@ export class MedicineLogRepository implements IMedicineLogRepository {
         l.logged_at AS log_time
        FROM medicine_schedules s
        JOIN medicines m ON s.medicine_id = m.id
-       LEFT JOIN medicine_logs l ON l.schedule_id = s.id AND l.scheduled_time LIKE ?
+       LEFT JOIN medicine_logs l ON l.id = (
+         SELECT l2.id FROM medicine_logs l2
+         WHERE l2.schedule_id = s.id AND substr(l2.scheduled_time, 1, 10) = ?
+         ORDER BY l2.logged_at DESC
+         LIMIT 1
+       )
        WHERE m.is_active = 1 AND s.is_active = 1
        ORDER BY s.reminder_time ASC;`,
-      [`${datePrefix}%`]
+      [datePrefix]
     );
 
     const targetDayCode = getDayCodeFromDate(datePrefix);
@@ -139,9 +156,9 @@ export class MedicineLogRepository implements IMedicineLogRepository {
       medicineName: r.medicine_name,
       dosage: r.dosage,
       instructions: r.instructions ?? undefined,
-      timeSlot: r.time_slot as any,
+      timeSlot: parseTimeSlot(r.time_slot),
       reminderTime: r.reminder_time,
-      status: (r.log_status as MedicineDoseStatus) ?? 'pending',
+      status: parseDoseStatus(r.log_status),
       loggedAt: r.log_time ?? undefined,
       logId: r.log_id ?? undefined,
     }));
@@ -152,26 +169,29 @@ export class MedicineLogRepository implements IMedicineLogRepository {
 
     // 1. Get active schedules to calculate scheduled count per day based on days_of_week
     const activeSchedules = await db.getAllAsync<{ days_of_week: string }>(
-      `SELECT s.days_of_week 
+      `SELECT s.days_of_week
        FROM medicine_schedules s
        JOIN medicines m ON s.medicine_id = m.id
        WHERE m.is_active = 1 AND s.is_active = 1;`
     );
 
-    // 2. Query logged statuses grouped by date prefix
+    // 2. Query logged statuses for active medicines grouped by canonical YYYY-MM-DD date prefix
     const rows = await db.getAllAsync<{
       date_prefix: string;
       taken_count: number;
       skipped_count: number;
     }>(
-      `SELECT 
-        substr(scheduled_time, 1, 10) as date_prefix,
-        SUM(CASE WHEN status = 'taken' THEN 1 ELSE 0 END) as taken_count,
-        SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) as skipped_count
-       FROM medicine_logs
-       WHERE scheduled_time >= ? AND scheduled_time <= ?
-       GROUP BY substr(scheduled_time, 1, 10);`,
-      [`${startDateYMD} 00:00`, `${endDateYMD} 23:59`]
+      `SELECT
+        substr(l.scheduled_time, 1, 10) as date_prefix,
+        SUM(CASE WHEN l.status = 'taken' THEN 1 ELSE 0 END) as taken_count,
+        SUM(CASE WHEN l.status = 'skipped' THEN 1 ELSE 0 END) as skipped_count
+       FROM medicine_logs l
+       JOIN medicines m ON l.medicine_id = m.id
+       WHERE m.is_active = 1
+         AND substr(l.scheduled_time, 1, 10) >= ?
+         AND substr(l.scheduled_time, 1, 10) <= ?
+       GROUP BY substr(l.scheduled_time, 1, 10);`,
+      [startDateYMD, endDateYMD]
     );
 
     const result: Record<string, DayDoseCount> = {};
@@ -215,7 +235,7 @@ export class MedicineLogRepository implements IMedicineLogRepository {
       scheduleId: r.schedule_id ?? undefined,
       scheduledTime: r.scheduled_time,
       loggedAt: r.logged_at,
-      status: r.status as MedicineDoseStatus,
+      status: parseDoseStatus(r.status),
       notes: r.notes ?? undefined,
       createdAt: r.created_at,
     }));

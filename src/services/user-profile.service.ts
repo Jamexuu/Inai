@@ -8,19 +8,25 @@ export class UserProfileService {
   ) {}
 
   async getUserProfile(): Promise<UserProfile | null> {
-    return this.repo.getProfile();
+    try {
+      return await this.repo.getProfile();
+    } catch (e) {
+      if (__DEV__) console.warn('Failed to fetch user profile:', e);
+      return null;
+    }
   }
 
   async hasProfile(): Promise<boolean> {
-    const profile = await this.repo.getProfile();
+    const profile = await this.getUserProfile();
     return Boolean(profile && profile.name.trim().length > 0);
   }
 
   async getUserName(): Promise<string> {
-    const profile = await this.repo.getProfile();
+    const profile = await this.getUserProfile();
     if (profile && profile.name.trim()) {
       return profile.nickname?.trim() || profile.name.trim();
     }
+    // Legacy fallback for installs created before user_profiles table
     const settingName = await settingsService.getSetting('user_name');
     if (settingName && settingName.trim()) {
       return settingName.trim();
@@ -34,9 +40,12 @@ export class UserProfileService {
       throw new Error('User name is required');
     }
     const cleanNickname = nickname?.trim();
-    const profile = await this.repo.saveProfile(cleanName, cleanNickname);
-    await settingsService.setSetting('user_name', cleanNickname || cleanName);
-    return profile;
+    return this.repo.saveProfile(cleanName, cleanNickname);
+  }
+
+  async deleteUserProfile(): Promise<void> {
+    await this.repo.deleteProfile();
+    await settingsService.deleteSetting('user_name').catch(() => {});
   }
 }
 

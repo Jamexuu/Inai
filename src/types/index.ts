@@ -56,6 +56,15 @@ export interface MedicineLog {
   createdAt: string;
 }
 
+export interface DayDoseCount {
+  dateYMD: string;
+  totalScheduled: number;
+  takenCount: number;
+  skippedCount: number;
+  isAllTaken: boolean;
+  hasActivity: boolean;
+}
+
 export interface TodayMedicineDose {
   scheduleId: string;
   medicineId: string;
@@ -109,7 +118,7 @@ export interface ReminderMetadata {
   triggerTime: string;
   title: string;
   body: string;
-  status: 'active' | 'cancelled' | 'delivered';
+  status: 'active' | 'cancelled' | 'delivered' | 'disabled';
   createdAt: string;
   updatedAt: string;
 }

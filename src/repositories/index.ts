@@ -5,3 +5,5 @@ export * from './meal.repository';
 export * from './blood-pressure.repository';
 export * from './blood-sugar.repository';
 export * from './user-profile.repository';
+export * from './reminder.repository';
+export * from './settings.repository';

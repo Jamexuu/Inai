@@ -21,6 +21,21 @@ export interface GeneratePdfOptions {
   fileName?: string;
 }
 
+const MAX_EXPORT_ROWS = 250;
+
+/**
+ * Escapes HTML special characters to prevent markup corruption or XSS in PDF print WebViews.
+ */
+function escapeHtml(value: string | null | undefined): string {
+  if (!value) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Formats a record name string to a clean, lowercase snake_case format suitable for filenames.
  */
@@ -55,11 +70,14 @@ export function getDefaultRecordName(reportType: ReportType): string {
  */
 export function getExportFileName(options: GeneratePdfOptions): string {
   if (options.fileName) {
-    return options.fileName.endsWith('.pdf') ? options.fileName : `${options.fileName}.pdf`;
+    // Strip path traversal and unsafe characters
+    const base = options.fileName.replace(/\.pdf$/i, '');
+    const sanitized = formatRecordName(base) || getDefaultRecordName(options.reportType);
+    return `${sanitized}.pdf`;
   }
   const timestamp = options.timestamp ?? Date.now();
   const rawRecordName = options.recordName || getDefaultRecordName(options.reportType);
-  const cleanRecordName = formatRecordName(rawRecordName);
+  const cleanRecordName = formatRecordName(rawRecordName) || getDefaultRecordName(options.reportType);
   return `${timestamp}_${cleanRecordName}.pdf`;
 }
 
@@ -103,9 +121,14 @@ export class PdfExportService {
             to: targetUri,
           });
           fileUri = targetUri;
+          if (uri !== targetUri) {
+            await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+          }
         }
       } catch (copyErr) {
-        console.warn('Could not copy PDF file to target filename, using original URI:', copyErr);
+        if (__DEV__) {
+          console.warn('Could not copy PDF file to target filename, using original URI:', copyErr);
+        }
       }
 
       const canShare = await Sharing.isAvailableAsync();
@@ -199,10 +222,11 @@ export class PdfExportService {
       `;
     }
 
-    // Build Blood Sugar Table
+    // Build Blood Sugar Table (capped to MAX_EXPORT_ROWS for mobile print memory safety)
     let sugarTableHtml = '';
     if (reportType === 'all' || reportType === 'sugar') {
-      const rows = allSugar
+      const cappedSugar = allSugar.slice(0, MAX_EXPORT_ROWS);
+      const rows = cappedSugar
         .map((log) => {
           const cat = getSugarCategory(log.level);
           const style = getSugarCategoryStyle(cat);
@@ -217,10 +241,10 @@ export class PdfExportService {
 
           return `
             <tr>
-              <td>${dateFormatted} ${timeFormatted}</td>
+              <td>${escapeHtml(dateFormatted)} ${escapeHtml(timeFormatted)}</td>
               <td class="bold">${log.level} mg/dL</td>
-              <td><span class="badge ${badgeColorClass}">${style.label}</span></td>
-              <td>${log.notes || '—'}</td>
+              <td><span class="badge ${badgeColorClass}">${escapeHtml(style.label)}</span></td>
+              <td>${escapeHtml(log.notes) || '—'}</td>
             </tr>
           `;
         })
@@ -250,10 +274,11 @@ export class PdfExportService {
       `;
     }
 
-    // Build Blood Pressure Table
+    // Build Blood Pressure Table (capped to MAX_EXPORT_ROWS for mobile print memory safety)
     let bpTableHtml = '';
     if (reportType === 'all' || reportType === 'bp') {
-      const rows = allBP
+      const cappedBP = allBP.slice(0, MAX_EXPORT_ROWS);
+      const rows = cappedBP
         .map((log) => {
           const cat = getBPCategory(log.systolic, log.diastolic);
           const style = getBPCategoryStyle(cat);
@@ -267,12 +292,12 @@ export class PdfExportService {
 
           return `
             <tr>
-              <td>${dateFormatted} ${timeFormatted}</td>
+              <td>${escapeHtml(dateFormatted)} ${escapeHtml(timeFormatted)}</td>
               <td class="bold">${log.systolic}/${log.diastolic} mmHg</td>
-              <td>${log.pulse ? log.pulse + ' bpm' : '—'}</td>
-              <td>${log.arm ? log.arm + ' arm' : '—'}</td>
-              <td><span class="badge ${badgeColorClass}">${style.label}</span></td>
-              <td>${log.notes || '—'}</td>
+              <td>${log.pulse ? `${log.pulse} bpm` : '—'}</td>
+              <td>${log.arm ? `${escapeHtml(log.arm)} arm` : '—'}</td>
+              <td><span class="badge ${badgeColorClass}">${escapeHtml(style.label)}</span></td>
+              <td>${escapeHtml(log.notes) || '—'}</td>
             </tr>
           `;
         })
@@ -328,11 +353,11 @@ export class PdfExportService {
 
           return `
             <tr>
-              <td>${dateFormatted} ${timeFormatted}</td>
-              <td class="bold">${name}</td>
-              <td>${dosage}</td>
-              <td><span class="badge ${badgeClass}">${label}</span></td>
-              <td>${log.notes || '—'}</td>
+              <td>${escapeHtml(dateFormatted)} ${escapeHtml(timeFormatted)}</td>
+              <td class="bold">${escapeHtml(name)}</td>
+              <td>${escapeHtml(dosage)}</td>
+              <td><span class="badge ${badgeClass}">${escapeHtml(label)}</span></td>
+              <td>${escapeHtml(log.notes) || '—'}</td>
             </tr>
           `;
         })
@@ -370,7 +395,7 @@ export class PdfExportService {
       <html>
         <head>
           <meta charset="utf-8" />
-          <title>${documentTitle}</title>
+          <title>${escapeHtml(documentTitle)}</title>
           <style>
             @page {
               size: A4;
@@ -549,15 +574,17 @@ export class PdfExportService {
           <div class="header">
             <div>
               <div class="brand">Inai</div>
-              <div class="brand-sub">Offline-First Daily Health & Medicine Tracker</div>
-              <div class="report-title">${reportTitle}</div>
+              <div class="brand-sub">Offline-First Daily Health &amp; Medicine Tracker</div>
+              <div class="report-title">${escapeHtml(reportTitle)}</div>
             </div>
             <div class="meta-box">
-              <div>Patient: <strong>${patientName}</strong></div>
-              <div>Generated: <strong>${generatedDateStr} at ${generatedTimeStr}</strong></div>
-              <div>Target Targets: <strong>Sugar &lt; 140 mg/dL · BP &lt; 120/80</strong></div>
+              <div>Patient: <strong>${escapeHtml(patientName)}</strong></div>
+              <div>Generated: <strong>${escapeHtml(generatedDateStr)} at ${escapeHtml(generatedTimeStr)}</strong></div>
+              <div>Reference Targets: <strong>Sugar &lt; 140 mg/dL · BP &lt; 120/80</strong></div>
             </div>
           </div>
+
+          ${options.notes ? `<p class="empty-text" style="font-style:normal;color:#282522;margin-bottom:14px;"><strong>Notes:</strong> ${escapeHtml(options.notes)}</p>` : ''}
 
           <div class="stats-grid">
             ${summaryHtml}
@@ -570,7 +597,7 @@ export class PdfExportService {
           <div class="footer-notes">
             <div>
               <strong>Inai Health Summary</strong><br />
-              This record is exported directly from Mom's offline log for healthcare consultations.<br />
+              This record is exported directly from the device's offline log for healthcare consultations.<br />
               Always consult a medical professional for clinical treatment adjustments.
             </div>
             <div>

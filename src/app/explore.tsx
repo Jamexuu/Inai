@@ -3,7 +3,6 @@ import {
   ScrollView,
   Text,
   View,
-  Pressable,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -111,7 +110,7 @@ export default function MedicinesScreen() {
               Daily Medicines
             </Text>
             <Text className="text-base font-semibold text-umber dark:text-umber-dark">
-              All registered prescriptions and recent intake records for Mom.
+              All registered prescriptions and recent intake records.
             </Text>
           </View>
           <ScalePressable
@@ -272,20 +271,24 @@ export default function MedicinesScreen() {
                 const timeStr = formatTo12Hour(dateObj);
                 const dateStr = dateObj.toLocaleDateString([], { month: 'short', day: 'numeric' });
                 const isTaken = log.status === 'taken';
+                const med = medicines.find((m) => m.id === log.medicineId);
+                const medLabel = med
+                  ? `${med.name}${med.dosage ? ` (${med.dosage})` : ''}`
+                  : 'Medicine';
 
                 return (
                   <View
                     key={log.id}
                     className="flex-row justify-between items-center p-3.5 rounded-2xl border border-subtle-border dark:border-subtle-border-dark bg-card dark:bg-card-dark mb-2.5">
-                    <View className="flex-row items-center gap-3">
+                    <View className="flex-row items-center gap-3 flex-1">
                       <Ionicons
                         name={isTaken ? 'checkmark-circle' : 'close-circle-outline'}
                         size={22}
                         color={isTaken ? colors.success : colors.warning}
                       />
-                      <View>
-                        <Text className="text-base font-bold capitalize text-charcoal dark:text-charcoal-dark">
-                          Dose marked as {log.status}
+                      <View className="flex-1">
+                        <Text className="text-base font-bold text-charcoal dark:text-charcoal-dark">
+                          {medLabel} · <Text className="capitalize">{log.status}</Text>
                         </Text>
                         <Text className="text-sm font-semibold text-umber dark:text-umber-dark">
                           {dateStr} at {timeStr}

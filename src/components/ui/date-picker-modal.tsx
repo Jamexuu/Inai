@@ -100,10 +100,24 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
     }
   };
 
+  const parsedMaxParts = maxDate ? maxDate.split('-').map(Number) : null;
+  const maxYear =
+    parsedMaxParts && parsedMaxParts.length === 3 && !isNaN(parsedMaxParts[0])
+      ? parsedMaxParts[0]
+      : null;
+  const maxMonth =
+    parsedMaxParts && parsedMaxParts.length === 3 && !isNaN(parsedMaxParts[1])
+      ? parsedMaxParts[1] - 1
+      : null;
+
+  const isNextDisabled = Boolean(
+    maxYear !== null &&
+      maxMonth !== null &&
+      (viewYear > maxYear || (viewYear === maxYear && viewMonth >= maxMonth))
+  );
+
   const handleNextMonth = () => {
-    const today = new Date();
-    // Prevent going past current month if maxDate is today
-    if (maxDate && viewYear >= today.getFullYear() && viewMonth >= today.getMonth()) {
+    if (isNextDisabled) {
       return;
     }
     if (viewMonth === 11) {
@@ -140,12 +154,6 @@ export const DatePickerModal: React.FC<DatePickerModalProps> = ({
       isToday,
     });
   }
-
-  const isNextDisabled = Boolean(
-    maxDate &&
-      (viewYear > new Date().getFullYear() ||
-        (viewYear === new Date().getFullYear() && viewMonth >= new Date().getMonth()))
-  );
 
   const handleDayPress = (ymd: string | null, isFuture: boolean) => {
     if (!ymd || isFuture) return;
