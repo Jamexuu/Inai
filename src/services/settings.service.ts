@@ -1,36 +1,25 @@
-import { getDatabase } from '@/database/database';
+import { ISettingsRepository, settingsRepository } from '@/repositories';
 
 export type AppThemeMode = 'light' | 'dark';
 
 export class SettingsService {
+  constructor(private readonly repo: ISettingsRepository = settingsRepository) {}
+
   async getSetting(key: string): Promise<string | null> {
     try {
-      const db = getDatabase();
-      const row = await db.getFirstAsync<{ value: string }>(
-        'SELECT value FROM app_settings WHERE key = ?;',
-        [key]
-      );
-      return row ? row.value : null;
-    } catch {
+      return await this.repo.get(key);
+    } catch (e) {
+      if (__DEV__) console.warn('Failed to read setting:', key, e);
       return null;
     }
   }
 
   async setSetting(key: string, value: string): Promise<void> {
-    try {
-      const db = getDatabase();
-      const now = new Date().toISOString();
-      await db.runAsync(
-        `INSERT INTO app_settings (key, value, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET
-           value = excluded.value,
-           updated_at = excluded.updated_at;`,
-        [key, value, now]
-      );
-    } catch (e) {
-      console.warn('Failed to save setting:', key, e);
-    }
+    await this.repo.set(key, value);
+  }
+
+  async deleteSetting(key: string): Promise<void> {
+    await this.repo.delete(key);
   }
 
   async getThemeMode(): Promise<AppThemeMode> {
@@ -38,7 +27,7 @@ export class SettingsService {
     if (val === 'dark') {
       return 'dark';
     }
-    return 'light'; // Light theme by default, do not inherit system settings
+    return 'light';
   }
 
   async setThemeMode(mode: AppThemeMode): Promise<void> {

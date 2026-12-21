@@ -1,10 +1,12 @@
 import {
   IBloodSugarRepository,
   BloodSugarRepository,
+  IReminderRepository,
+  reminderRepository,
 } from '@/repositories';
 import { BloodSugarLog, BloodSugarContext } from '@/types';
-import { getDatabase } from '@/database/database';
 import { notificationProvider, INotificationProvider } from '@/notifications';
+import { formatDateToYMD, generateUniqueId } from '@/utils/date.utils';
 
 export interface SugarAverageResult {
   average: number | null;
@@ -36,7 +38,8 @@ const DEFAULT_SUGAR_REMINDERS: SugarReminderConfig[] = [
 export class BloodSugarService {
   constructor(
     private readonly sugarRepo: IBloodSugarRepository = new BloodSugarRepository(),
-    private readonly notifier: INotificationProvider = notificationProvider
+    private readonly notifier: INotificationProvider = notificationProvider,
+    private readonly remindersRepo: IReminderRepository = reminderRepository
   ) {}
 
   async getAllLogs(): Promise<BloodSugarLog[]> {
@@ -44,12 +47,12 @@ export class BloodSugarService {
   }
 
   async getTodayLogs(datePrefix?: string): Promise<BloodSugarLog[]> {
-    const prefix = datePrefix || new Date().toISOString().substring(0, 10);
+    const prefix = datePrefix || formatDateToYMD();
     if (this.sugarRepo.getByDate) {
       return this.sugarRepo.getByDate(prefix);
     }
     const all = await this.sugarRepo.getAll();
-    return all.filter((l) => l.loggedAt.startsWith(prefix));
+    return all.filter((l) => formatDateToYMD(new Date(l.loggedAt)) === prefix);
   }
 
   async getLatestLog(): Promise<BloodSugarLog | null> {
@@ -63,7 +66,7 @@ export class BloodSugarService {
     loggedAt?: string;
     notes?: string;
   }): Promise<BloodSugarLog> {
-    const id = `sugar_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const id = generateUniqueId('sugar');
     const loggedAt = params.loggedAt || new Date().toISOString();
 
     return this.sugarRepo.create({
@@ -84,18 +87,15 @@ export class BloodSugarService {
   }
 
   // ----------------------------------------------------
-  // Statistical Calculations (Weekly, Monthly, Yearly)
+  // Statistical Calculations (Weekly, Monthly, Today)
   // ----------------------------------------------------
 
-  /**
-   * Calculates the weekly average blood sugar for the week containing referenceDate (Mon-Sun).
-   */
   calculateWeeklyAverage(
     logs: BloodSugarLog[],
     referenceDate: Date = new Date()
   ): SugarAverageResult {
     const ref = new Date(referenceDate);
-    const day = ref.getDay(); // 0 is Sun, 1 is Mon
+    const day = ref.getDay();
     const diffToMonday = (day === 0 ? -6 : 1) - day;
     const startOfWeek = new Date(ref);
     startOfWeek.setDate(ref.getDate() + diffToMonday);
@@ -121,9 +121,6 @@ export class BloodSugarService {
     };
   }
 
-  /**
-   * Calculates the monthly average blood sugar for the month of referenceDate.
-   */
   calculateMonthlyAverage(
     logs: BloodSugarLog[],
     referenceDate: Date = new Date()
@@ -148,15 +145,12 @@ export class BloodSugarService {
     };
   }
 
-  /**
-   * Calculates the today average blood sugar.
-   */
   calculateTodayAverage(
     logs: BloodSugarLog[],
     referenceDate: Date = new Date()
   ): SugarAverageResult {
-    const todayStr = referenceDate.toISOString().substring(0, 10);
-    const todayLogs = logs.filter((log) => log.loggedAt.substring(0, 10) === todayStr);
+    const todayStr = formatDateToYMD(referenceDate);
+    const todayLogs = logs.filter((log) => formatDateToYMD(new Date(log.loggedAt)) === todayStr);
 
     if (todayLogs.length === 0) {
       return { average: null, count: 0 };
@@ -173,21 +167,41 @@ export class BloodSugarService {
   // Sugar Reminders & Alarms
   // ----------------------------------------------------
 
+  private async upsertSugarReminderRow(
+    id: string,
+    reminderTime: string,
+    enabled: boolean,
+    label?: string
+  ): Promise<string> {
+    const title =
+      label ||
+      (id === 'fasting'
+        ? 'Morning Fasting Check'
+        : id === 'post_dinner'
+        ? 'Post-Dinner Glucose Check'
+        : 'Blood Sugar Check');
+
+    await this.remindersRepo.upsert({
+      id: `sugar_reminder_${id}`,
+      entityType: 'sugar_reminder',
+      entityId: id,
+      notificationId: `sugar_check_${id}`,
+      triggerTime: reminderTime,
+      title,
+      body: 'Time to check and record your blood sugar.',
+      status: enabled ? 'active' : 'disabled',
+    });
+
+    return title;
+  }
+
   async getSugarReminders(): Promise<SugarReminderConfig[]> {
     try {
-      const db = getDatabase();
-      const rows = await db.getAllAsync<{
-        entity_id: string;
-        trigger_time: string;
-        title: string;
-        status: string;
-      }>(
-        "SELECT entity_id, trigger_time, title, status FROM reminders WHERE entity_type = 'sugar_reminder' ORDER BY trigger_time ASC;"
-      );
+      const rows = await this.remindersRepo.getByEntityType('sugar_reminder');
 
       if (rows.length === 0) {
         for (const def of DEFAULT_SUGAR_REMINDERS) {
-          await this.saveSugarReminder(def.id, def.reminderTime, def.enabled, def.label);
+          await this.upsertSugarReminderRow(def.id, def.reminderTime, def.enabled, def.label);
         }
         return DEFAULT_SUGAR_REMINDERS;
       }
@@ -199,7 +213,7 @@ export class BloodSugarService {
         enabled: r.status === 'active',
       }));
     } catch (e) {
-      console.warn('Error fetching Sugar reminders from db:', e);
+      if (__DEV__) console.warn('Error fetching Sugar reminders from db:', e);
       return DEFAULT_SUGAR_REMINDERS;
     }
   }
@@ -210,31 +224,7 @@ export class BloodSugarService {
     enabled: boolean,
     label?: string
   ): Promise<void> {
-    const db = getDatabase();
-    const now = new Date().toISOString();
-    const title = label || (id === 'fasting' ? 'Morning Fasting Check' : id === 'post_dinner' ? 'Post-Dinner Glucose Check' : 'Blood Sugar Check');
-    const status = enabled ? 'active' : 'disabled';
-    const reminderId = `sugar_reminder_${id}`;
-
-    await db.runAsync(
-      `INSERT INTO reminders (id, entity_type, entity_id, notification_id, trigger_time, title, body, status, created_at, updated_at)
-       VALUES (?, 'sugar_reminder', ?, ?, ?, ?, 'Time to check and record your blood sugar.', ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         trigger_time = excluded.trigger_time,
-         title = excluded.title,
-         status = excluded.status,
-         updated_at = excluded.updated_at;`,
-      [
-        reminderId,
-        id,
-        `sugar_check_${id}`,
-        reminderTime,
-        title,
-        status,
-        now,
-        now,
-      ]
-    );
+    const title = await this.upsertSugarReminderRow(id, reminderTime, enabled, label);
 
     if (enabled) {
       try {
@@ -244,19 +234,19 @@ export class BloodSugarService {
           reminderTime,
         });
       } catch (err) {
-        console.warn(`Failed to schedule Sugar reminder for ${id}:`, err);
+        if (__DEV__) console.warn(`Failed to schedule Sugar reminder for ${id}:`, err);
       }
     } else {
       try {
         await this.notifier.cancelSugarReminder(id);
       } catch (err) {
-        console.warn(`Failed to cancel Sugar reminder for ${id}:`, err);
+        if (__DEV__) console.warn(`Failed to cancel Sugar reminder for ${id}:`, err);
       }
     }
   }
 
   async addSugarReminder(label: string, reminderTime: string): Promise<SugarReminderConfig> {
-    const id = `sugar_custom_${Date.now()}`;
+    const id = generateUniqueId('sugar_custom');
     await this.saveSugarReminder(id, reminderTime, true, label);
     return {
       id,
@@ -267,22 +257,21 @@ export class BloodSugarService {
   }
 
   async deleteSugarReminder(id: string): Promise<void> {
-    const db = getDatabase();
-    await db.runAsync(
-      "DELETE FROM reminders WHERE entity_type = 'sugar_reminder' AND entity_id = ?;",
-      [id]
-    );
+    await this.remindersRepo.deleteByEntity('sugar_reminder', id);
     try {
       await this.notifier.cancelSugarReminder(id);
     } catch (e) {
-      console.warn(`Failed to cancel Sugar reminder for ${id} on delete:`, e);
+      if (__DEV__) console.warn(`Failed to cancel Sugar reminder for ${id} on delete:`, e);
     }
   }
 
   async syncAllSugarReminders(): Promise<void> {
     const configs = await this.getSugarReminders();
+    const activeIds = new Set<string>();
+
     for (const cfg of configs) {
       if (cfg.enabled) {
+        activeIds.add(`sugar_check_${cfg.id}`);
         try {
           await this.notifier.scheduleSugarReminder({
             id: cfg.id,
@@ -290,12 +279,30 @@ export class BloodSugarService {
             reminderTime: cfg.reminderTime,
           });
         } catch (err) {
-          console.warn(`Failed to sync sugar reminder for ${cfg.id}:`, err);
+          if (__DEV__) console.warn(`Failed to sync sugar reminder for ${cfg.id}:`, err);
         }
+      } else {
+        try {
+          await this.notifier.cancelSugarReminder(cfg.id);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    if (this.notifier.getScheduledTriggerIds) {
+      try {
+        const triggerIds = await this.notifier.getScheduledTriggerIds();
+        for (const id of triggerIds) {
+          if (id.startsWith('sugar_check_') && !activeIds.has(id)) {
+            await this.notifier.cancelSugarReminder(id.replace(/^sugar_check_/, ''));
+          }
+        }
+      } catch {
+        // ignore
       }
     }
   }
 }
 
 export const bloodSugarService = new BloodSugarService();
-

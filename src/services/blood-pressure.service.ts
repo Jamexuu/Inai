@@ -1,10 +1,12 @@
 import {
   IBloodPressureRepository,
   BloodPressureRepository,
+  IReminderRepository,
+  reminderRepository,
 } from '@/repositories';
 import { BloodPressureLog } from '@/types';
 import { INotificationProvider, notificationProvider } from '@/notifications';
-import { getDatabase } from '@/database/database';
+import { formatDateToYMD, generateUniqueId } from '@/utils/date.utils';
 
 export interface BPReminderConfig {
   id: string;
@@ -30,7 +32,8 @@ export class BloodPressureService {
 
   constructor(
     private readonly bpRepo: IBloodPressureRepository = new BloodPressureRepository(),
-    notifier?: INotificationProvider
+    notifier?: INotificationProvider,
+    private readonly remindersRepo: IReminderRepository = reminderRepository
   ) {
     this.customNotifier = notifier;
   }
@@ -56,7 +59,7 @@ export class BloodPressureService {
     notes?: string;
     arm?: 'left' | 'right';
   }): Promise<BloodPressureLog> {
-    const id = `bp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const id = generateUniqueId('bp');
     const loggedAt = params.loggedAt || new Date().toISOString();
 
     return this.bpRepo.create({
@@ -82,15 +85,12 @@ export class BloodPressureService {
   // Statistical Calculations (Weekly, Monthly, Today)
   // ----------------------------------------------------
 
-  /**
-   * Calculates the weekly average blood pressure for the week containing referenceDate (Mon-Sun).
-   */
   calculateWeeklyAverage(
     logs: BloodPressureLog[],
     referenceDate: Date = new Date()
   ): BPAverageResult {
     const ref = new Date(referenceDate);
-    const day = ref.getDay(); // 0 is Sun, 1 is Mon
+    const day = ref.getDay();
     const diffToMonday = (day === 0 ? -6 : 1) - day;
     const startOfWeek = new Date(ref);
     startOfWeek.setDate(ref.getDate() + diffToMonday);
@@ -122,9 +122,6 @@ export class BloodPressureService {
     };
   }
 
-  /**
-   * Calculates the monthly average blood pressure for the month of referenceDate.
-   */
   calculateMonthlyAverage(
     logs: BloodPressureLog[],
     referenceDate: Date = new Date()
@@ -155,15 +152,12 @@ export class BloodPressureService {
     };
   }
 
-  /**
-   * Calculates today's average blood pressure.
-   */
   calculateTodayAverage(
     logs: BloodPressureLog[],
     referenceDate: Date = new Date()
   ): BPAverageResult {
-    const todayStr = referenceDate.toISOString().substring(0, 10);
-    const todayLogs = logs.filter((log) => log.loggedAt.substring(0, 10) === todayStr);
+    const todayStr = formatDateToYMD(referenceDate);
+    const todayLogs = logs.filter((log) => formatDateToYMD(new Date(log.loggedAt)) === todayStr);
 
     if (todayLogs.length === 0) {
       return { avgSystolic: null, avgDiastolic: null, avgPulse: null, count: 0 };
@@ -186,21 +180,41 @@ export class BloodPressureService {
   // BP Reminders & Alarms
   // ----------------------------------------------------
 
+  private async upsertBPReminderRow(
+    id: string,
+    reminderTime: string,
+    enabled: boolean,
+    label?: string
+  ): Promise<string> {
+    const title =
+      label ||
+      (id === 'morning'
+        ? 'Morning Blood Pressure Check'
+        : id === 'evening'
+        ? 'Evening Blood Pressure Check'
+        : 'Blood Pressure Check');
+
+    await this.remindersRepo.upsert({
+      id: `bp_reminder_${id}`,
+      entityType: 'bp_reminder',
+      entityId: id,
+      notificationId: `bp_check_${id}`,
+      triggerTime: reminderTime,
+      title,
+      body: 'Time to check and record your blood pressure.',
+      status: enabled ? 'active' : 'disabled',
+    });
+
+    return title;
+  }
+
   async getBPReminders(): Promise<BPReminderConfig[]> {
     try {
-      const db = getDatabase();
-      const rows = await db.getAllAsync<{
-        entity_id: string;
-        trigger_time: string;
-        title: string;
-        status: string;
-      }>(
-        "SELECT entity_id, trigger_time, title, status FROM reminders WHERE entity_type = 'bp_reminder' ORDER BY trigger_time ASC;"
-      );
+      const rows = await this.remindersRepo.getByEntityType('bp_reminder');
 
       if (rows.length === 0) {
         for (const def of DEFAULT_BP_REMINDERS) {
-          await this.saveBPReminder(def.id, def.reminderTime, def.enabled, def.label);
+          await this.upsertBPReminderRow(def.id, def.reminderTime, def.enabled, def.label);
         }
         return DEFAULT_BP_REMINDERS;
       }
@@ -212,7 +226,7 @@ export class BloodPressureService {
         enabled: r.status === 'active',
       }));
     } catch (e) {
-      console.warn('Error fetching BP reminders from db:', e);
+      if (__DEV__) console.warn('Error fetching BP reminders from db:', e);
       return DEFAULT_BP_REMINDERS;
     }
   }
@@ -223,31 +237,7 @@ export class BloodPressureService {
     enabled: boolean,
     label?: string
   ): Promise<void> {
-    const db = getDatabase();
-    const now = new Date().toISOString();
-    const title = label || (id === 'morning' ? 'Morning Blood Pressure Check' : id === 'evening' ? 'Evening Blood Pressure Check' : 'Blood Pressure Check');
-    const status = enabled ? 'active' : 'disabled';
-    const reminderId = `bp_reminder_${id}`;
-
-    await db.runAsync(
-      `INSERT INTO reminders (id, entity_type, entity_id, notification_id, trigger_time, title, body, status, created_at, updated_at)
-       VALUES (?, 'bp_reminder', ?, ?, ?, ?, 'Time to check and record your blood pressure.', ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         trigger_time = excluded.trigger_time,
-         title = excluded.title,
-         status = excluded.status,
-         updated_at = excluded.updated_at;`,
-      [
-        reminderId,
-        id,
-        `bp_check_${id}`,
-        reminderTime,
-        title,
-        status,
-        now,
-        now,
-      ]
-    );
+    const title = await this.upsertBPReminderRow(id, reminderTime, enabled, label);
 
     if (enabled) {
       try {
@@ -257,19 +247,19 @@ export class BloodPressureService {
           reminderTime,
         });
       } catch (err) {
-        console.warn(`Failed to schedule BP reminder for ${id}:`, err);
+        if (__DEV__) console.warn(`Failed to schedule BP reminder for ${id}:`, err);
       }
     } else {
       try {
         await this.notifier.cancelBPReminder(id);
       } catch (err) {
-        console.warn(`Failed to cancel BP reminder for ${id}:`, err);
+        if (__DEV__) console.warn(`Failed to cancel BP reminder for ${id}:`, err);
       }
     }
   }
 
   async addBPReminder(label: string, reminderTime: string): Promise<BPReminderConfig> {
-    const id = `bp_custom_${Date.now()}`;
+    const id = generateUniqueId('bp_custom');
     await this.saveBPReminder(id, reminderTime, true, label);
     return {
       id,
@@ -280,22 +270,21 @@ export class BloodPressureService {
   }
 
   async deleteBPReminder(id: string): Promise<void> {
-    const db = getDatabase();
-    await db.runAsync(
-      "DELETE FROM reminders WHERE entity_type = 'bp_reminder' AND entity_id = ?;",
-      [id]
-    );
+    await this.remindersRepo.deleteByEntity('bp_reminder', id);
     try {
       await this.notifier.cancelBPReminder(id);
     } catch (e) {
-      console.warn(`Failed to cancel BP reminder for ${id} on delete:`, e);
+      if (__DEV__) console.warn(`Failed to cancel BP reminder for ${id} on delete:`, e);
     }
   }
 
   async syncAllBPReminders(): Promise<void> {
     const configs = await this.getBPReminders();
+    const activeIds = new Set<string>();
+
     for (const cfg of configs) {
       if (cfg.enabled) {
+        activeIds.add(`bp_check_${cfg.id}`);
         try {
           await this.notifier.scheduleBPReminder({
             id: cfg.id,
@@ -303,8 +292,27 @@ export class BloodPressureService {
             reminderTime: cfg.reminderTime,
           });
         } catch (e) {
-          console.warn('Error syncing BP reminder:', e);
+          if (__DEV__) console.warn('Error syncing BP reminder:', e);
         }
+      } else {
+        try {
+          await this.notifier.cancelBPReminder(cfg.id);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    if (this.notifier.getScheduledTriggerIds) {
+      try {
+        const triggerIds = await this.notifier.getScheduledTriggerIds();
+        for (const id of triggerIds) {
+          if (id.startsWith('bp_check_') && !activeIds.has(id)) {
+            await this.notifier.cancelBPReminder(id.replace(/^bp_check_/, ''));
+          }
+        }
+      } catch {
+        // ignore
       }
     }
   }
