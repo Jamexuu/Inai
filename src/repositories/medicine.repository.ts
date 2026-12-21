@@ -1,5 +1,11 @@
 import { getDatabase } from '@/database/database';
-import { Medicine, MedicineSchedule, MedicineWithSchedules } from '@/types';
+import { Medicine, MedicineSchedule, MedicineWithSchedules, TimeSlot } from '@/types';
+
+const VALID_TIME_SLOTS: ReadonlySet<string> = new Set(['morning', 'afternoon', 'evening', 'bedtime']);
+
+function parseTimeSlot(value: string): TimeSlot {
+  return VALID_TIME_SLOTS.has(value) ? (value as TimeSlot) : 'morning';
+}
 
 export interface IMedicineRepository {
   getAll(onlyActive?: boolean): Promise<Medicine[]>;
@@ -61,7 +67,7 @@ export class MedicineRepository implements IMedicineRepository {
       list.push({
         id: s.id,
         medicineId: s.medicine_id,
-        timeSlot: s.time_slot as any,
+        timeSlot: parseTimeSlot(s.time_slot),
         reminderTime: s.reminder_time,
         daysOfWeek: s.days_of_week,
         isActive: s.is_active === 1,

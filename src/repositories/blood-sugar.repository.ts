@@ -1,5 +1,18 @@
 import { getDatabase } from '@/database/database';
 import { BloodSugarLog, BloodSugarContext } from '@/types';
+import { getLocalDayBoundsISO } from '@/utils/date.utils';
+
+const VALID_SUGAR_CONTEXTS: ReadonlySet<string> = new Set([
+  'fasting',
+  'before_meal',
+  'after_meal',
+  'bedtime',
+  'random',
+]);
+
+function parseSugarContext(value: string): BloodSugarContext {
+  return VALID_SUGAR_CONTEXTS.has(value) ? (value as BloodSugarContext) : 'random';
+}
 
 export interface IBloodSugarRepository {
   getAll(): Promise<BloodSugarLog[]>;
@@ -26,7 +39,7 @@ export class BloodSugarRepository implements IBloodSugarRepository {
     return rows.map((r) => ({
       id: r.id,
       level: r.level,
-      context: (r.context as BloodSugarContext) || 'random',
+      context: parseSugarContext(r.context),
       loggedAt: r.logged_at,
       notes: r.notes ?? undefined,
       createdAt: r.created_at,
@@ -36,6 +49,7 @@ export class BloodSugarRepository implements IBloodSugarRepository {
 
   async getByDate(datePrefix: string): Promise<BloodSugarLog[]> {
     const db = getDatabase();
+    const { startIso, endIso } = getLocalDayBoundsISO(datePrefix);
     const rows = await db.getAllAsync<{
       id: string;
       level: number;
@@ -44,14 +58,15 @@ export class BloodSugarRepository implements IBloodSugarRepository {
       notes: string | null;
       created_at: string;
       updated_at: string;
-    }>('SELECT * FROM blood_sugar_logs WHERE logged_at LIKE ? ORDER BY logged_at ASC;', [
-      `${datePrefix}%`,
-    ]);
+    }>(
+      'SELECT * FROM blood_sugar_logs WHERE logged_at >= ? AND logged_at <= ? ORDER BY logged_at ASC;',
+      [startIso, endIso]
+    );
 
     return rows.map((r) => ({
       id: r.id,
       level: r.level,
-      context: (r.context as BloodSugarContext) || 'random',
+      context: parseSugarContext(r.context),
       loggedAt: r.logged_at,
       notes: r.notes ?? undefined,
       createdAt: r.created_at,
@@ -76,7 +91,7 @@ export class BloodSugarRepository implements IBloodSugarRepository {
     return {
       id: r.id,
       level: r.level,
-      context: (r.context as BloodSugarContext) || 'random',
+      context: parseSugarContext(r.context),
       loggedAt: r.logged_at,
       notes: r.notes ?? undefined,
       createdAt: r.created_at,
@@ -138,4 +153,3 @@ export class BloodSugarRepository implements IBloodSugarRepository {
     await db.runAsync('DELETE FROM blood_sugar_logs WHERE id = ?;', [id]);
   }
 }
-

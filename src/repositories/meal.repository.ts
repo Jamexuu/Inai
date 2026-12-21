@@ -1,5 +1,17 @@
 import { getDatabase } from '@/database/database';
 import { Meal, MealLog, MealStatus, MealType, TodayMealDose } from '@/types';
+import { formatDateToYMD, getLocalDayBoundsISO } from '@/utils/date.utils';
+
+const VALID_MEAL_TYPES: ReadonlySet<string> = new Set(['breakfast', 'lunch', 'dinner', 'snack']);
+const VALID_MEAL_STATUSES: ReadonlySet<string> = new Set(['pending', 'completed', 'skipped']);
+
+function parseMealType(value: string): MealType {
+  return VALID_MEAL_TYPES.has(value) ? (value as MealType) : 'breakfast';
+}
+
+function parseMealStatus(value: string | null): MealStatus {
+  return value && VALID_MEAL_STATUSES.has(value) ? (value as MealStatus) : 'pending';
+}
 
 export interface IMealRepository {
   getAll(): Promise<Meal[]>;
@@ -25,7 +37,7 @@ export class MealRepository implements IMealRepository {
 
     return rows.map((r) => ({
       id: r.id,
-      mealType: r.meal_type as MealType,
+      mealType: parseMealType(r.meal_type),
       targetTime: r.target_time,
       label: r.label,
       notes: r.notes ?? undefined,
@@ -52,7 +64,7 @@ export class MealRepository implements IMealRepository {
 
     return {
       id: r.id,
-      mealType: r.meal_type as MealType,
+      mealType: parseMealType(r.meal_type),
       targetTime: r.target_time,
       label: r.label,
       notes: r.notes ?? undefined,
@@ -93,7 +105,7 @@ export class MealRepository implements IMealRepository {
     const now = new Date().toISOString();
 
     await db.runAsync(
-      `UPDATE meals 
+      `UPDATE meals
        SET meal_type = ?, target_time = ?, label = ?, notes = ?, is_active = ?, updated_at = ?
        WHERE id = ?;`,
       [meal.mealType, meal.targetTime, meal.label, meal.notes ?? null, meal.isActive ? 1 : 0, now, meal.id]
@@ -104,8 +116,9 @@ export class MealRepository implements IMealRepository {
 
   async delete(id: string): Promise<void> {
     const db = getDatabase();
+    const now = new Date().toISOString();
     // Soft delete so historical logs still link
-    await db.runAsync('UPDATE meals SET is_active = 0 WHERE id = ?;', [id]);
+    await db.runAsync('UPDATE meals SET is_active = 0, updated_at = ? WHERE id = ?;', [now, id]);
   }
 }
 
@@ -131,42 +144,49 @@ export class MealLogRepository implements IMealLogRepository {
   }): Promise<MealLog> {
     const db = getDatabase();
     const now = new Date().toISOString();
-    const todayPrefix = now.substring(0, 10);
+    const { startIso, endIso } = getLocalDayBoundsISO(formatDateToYMD());
 
-    // Look for existing meal log today
-    const existing = await db.getFirstAsync<{ id: string }>(
-      `SELECT id FROM meal_logs 
-       WHERE meal_type = ? AND logged_at LIKE ?;`,
-      [entry.mealType, `${todayPrefix}%`]
-    );
+    let savedId = entry.id;
 
-    if (existing) {
-      await db.runAsync(
-        `UPDATE meal_logs
-         SET status = ?, logged_at = ?, notes = ?
-         WHERE id = ?;`,
-        [entry.status, now, entry.notes ?? null, existing.id]
-      );
+    await db.withTransactionAsync(async () => {
+      let existing: { id: string } | null = null;
+      if (entry.mealId) {
+        existing = await db.getFirstAsync<{ id: string }>(
+          `SELECT id FROM meal_logs
+           WHERE meal_id = ? AND logged_at >= ? AND logged_at <= ?
+           ORDER BY logged_at DESC LIMIT 1;`,
+          [entry.mealId, startIso, endIso]
+        );
+      }
 
-      return {
-        id: existing.id,
-        mealId: entry.mealId,
-        mealType: entry.mealType,
-        loggedAt: now,
-        status: entry.status,
-        notes: entry.notes,
-        createdAt: now,
-      };
-    }
+      if (!existing) {
+        existing = await db.getFirstAsync<{ id: string }>(
+          `SELECT id FROM meal_logs
+           WHERE meal_id IS NULL AND meal_type = ? AND logged_at >= ? AND logged_at <= ?
+           ORDER BY logged_at DESC LIMIT 1;`,
+          [entry.mealType, startIso, endIso]
+        );
+      }
 
-    await db.runAsync(
-      `INSERT INTO meal_logs (id, meal_id, meal_type, logged_at, status, notes, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?);`,
-      [entry.id, entry.mealId ?? null, entry.mealType, now, entry.status, entry.notes ?? null, now]
-    );
+      if (existing) {
+        savedId = existing.id;
+        await db.runAsync(
+          `UPDATE meal_logs
+           SET status = ?, logged_at = ?, notes = ?, meal_id = COALESCE(?, meal_id)
+           WHERE id = ?;`,
+          [entry.status, now, entry.notes ?? null, entry.mealId ?? null, existing.id]
+        );
+      } else {
+        await db.runAsync(
+          `INSERT INTO meal_logs (id, meal_id, meal_type, logged_at, status, notes, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?);`,
+          [entry.id, entry.mealId ?? null, entry.mealType, now, entry.status, entry.notes ?? null, now]
+        );
+      }
+    });
 
     return {
-      id: entry.id,
+      id: savedId,
       mealId: entry.mealId,
       mealType: entry.mealType,
       loggedAt: now,
@@ -178,6 +198,7 @@ export class MealLogRepository implements IMealLogRepository {
 
   async getTodayMeals(datePrefix: string): Promise<TodayMealDose[]> {
     const db = getDatabase();
+    const { startIso, endIso } = getLocalDayBoundsISO(datePrefix);
 
     const rows = await db.getAllAsync<{
       id: string;
@@ -188,7 +209,7 @@ export class MealLogRepository implements IMealLogRepository {
       log_status: string | null;
       logged_at: string | null;
     }>(
-      `SELECT 
+      `SELECT
         m.id,
         m.meal_type,
         m.target_time,
@@ -197,18 +218,24 @@ export class MealLogRepository implements IMealLogRepository {
         l.status AS log_status,
         l.logged_at
        FROM meals m
-       LEFT JOIN meal_logs l ON l.meal_type = m.meal_type AND l.logged_at LIKE ?
+       LEFT JOIN meal_logs l ON l.id = (
+         SELECT l2.id FROM meal_logs l2
+         WHERE (l2.meal_id = m.id OR (l2.meal_id IS NULL AND l2.meal_type = m.meal_type))
+           AND l2.logged_at >= ? AND l2.logged_at <= ?
+         ORDER BY l2.logged_at DESC
+         LIMIT 1
+       )
        WHERE m.is_active = 1
        ORDER BY m.target_time ASC;`,
-      [`${datePrefix}%`]
+      [startIso, endIso]
     );
 
     return rows.map((r) => ({
       mealId: r.id,
-      mealType: r.meal_type as MealType,
+      mealType: parseMealType(r.meal_type),
       label: r.label,
       targetTime: r.target_time,
-      status: (r.log_status as MealStatus) ?? 'pending',
+      status: parseMealStatus(r.log_status),
       loggedAt: r.logged_at ?? undefined,
       logId: r.log_id ?? undefined,
     }));
@@ -229,12 +256,11 @@ export class MealLogRepository implements IMealLogRepository {
     return rows.map((r) => ({
       id: r.id,
       mealId: r.meal_id ?? undefined,
-      mealType: r.meal_type as MealType,
+      mealType: parseMealType(r.meal_type),
       loggedAt: r.logged_at,
-      status: r.status as MealStatus,
+      status: parseMealStatus(r.status),
       notes: r.notes ?? undefined,
       createdAt: r.created_at,
     }));
   }
 }
-

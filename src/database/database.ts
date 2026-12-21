@@ -2,6 +2,7 @@ import { openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
 import { DEFAULT_MEALS_SEED, SCHEMA_SQL } from './schema';
 
 const DB_NAME = 'inai_mom_routine.db';
+const CURRENT_SCHEMA_VERSION = 2;
 
 declare global {
   var __inai_db__: SQLiteDatabase | undefined;
@@ -53,6 +54,24 @@ export function initializeDatabase(): Promise<SQLiteDatabase> {
 
     try {
       await db.execAsync(SCHEMA_SQL);
+
+      // Schema versioning & ordered migrations via PRAGMA user_version
+      const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
+      const currentVersion = versionRow?.user_version ?? 0;
+
+      if (currentVersion < CURRENT_SCHEMA_VERSION) {
+        await db.withTransactionAsync(async () => {
+          // v1 -> v2: ensure composite indexes exist for schedule/meal/reminder queries
+          if (currentVersion < 2) {
+            await db.execAsync(`
+              CREATE INDEX IF NOT EXISTS idx_logs_schedule_time ON medicine_logs(schedule_id, scheduled_time);
+              CREATE INDEX IF NOT EXISTS idx_meal_logs_meal_logged ON meal_logs(meal_id, logged_at);
+              CREATE INDEX IF NOT EXISTS idx_reminders_entity ON reminders(entity_type, entity_id);
+            `);
+          }
+          await db.execAsync(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
+        });
+      }
 
       // Seed default meals if not present
       const existingMeals = await db.getAllAsync<{ count: number }>(

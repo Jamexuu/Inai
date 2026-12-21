@@ -1,6 +1,11 @@
 import { getDatabase } from '@/database/database';
 import { BloodPressureLog } from '@/types';
 
+function parseArm(value: string | null): 'left' | 'right' | undefined {
+  if (value === 'left' || value === 'right') return value;
+  return undefined;
+}
+
 export interface IBloodPressureRepository {
   getAll(): Promise<BloodPressureLog[]>;
   getById(id: string): Promise<BloodPressureLog | null>;
@@ -31,7 +36,7 @@ export class BloodPressureRepository implements IBloodPressureRepository {
       pulse: r.pulse ?? undefined,
       loggedAt: r.logged_at,
       notes: r.notes ?? undefined,
-      arm: (r.arm as 'left' | 'right') ?? undefined,
+      arm: parseArm(r.arm),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }));
@@ -60,7 +65,7 @@ export class BloodPressureRepository implements IBloodPressureRepository {
       pulse: r.pulse ?? undefined,
       loggedAt: r.logged_at,
       notes: r.notes ?? undefined,
-      arm: (r.arm as 'left' | 'right') ?? undefined,
+      arm: parseArm(r.arm),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };

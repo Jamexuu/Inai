@@ -61,6 +61,7 @@ CREATE INDEX IF NOT EXISTS idx_logs_med_id ON medicine_logs(medicine_id);
 CREATE INDEX IF NOT EXISTS idx_logs_scheduled_time ON medicine_logs(scheduled_time);
 CREATE INDEX IF NOT EXISTS idx_logs_logged_at ON medicine_logs(logged_at);
 CREATE INDEX IF NOT EXISTS idx_logs_med_sched ON medicine_logs(medicine_id, scheduled_time);
+CREATE INDEX IF NOT EXISTS idx_logs_schedule_time ON medicine_logs(schedule_id, scheduled_time);
 
 -- Daily Meals
 CREATE TABLE IF NOT EXISTS meals (
@@ -87,6 +88,7 @@ CREATE TABLE IF NOT EXISTS meal_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_meal_logs_logged_at ON meal_logs(logged_at);
+CREATE INDEX IF NOT EXISTS idx_meal_logs_meal_logged ON meal_logs(meal_id, logged_at);
 
 -- Reminder Metadata
 CREATE TABLE IF NOT EXISTS reminders (
@@ -104,6 +106,7 @@ CREATE TABLE IF NOT EXISTS reminders (
 );
 
 CREATE INDEX IF NOT EXISTS idx_reminders_status ON reminders(status);
+CREATE INDEX IF NOT EXISTS idx_reminders_entity ON reminders(entity_type, entity_id);
 
 -- Blood Pressure Logs
 CREATE TABLE IF NOT EXISTS blood_pressure_logs (
