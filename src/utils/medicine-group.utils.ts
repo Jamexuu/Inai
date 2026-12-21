@@ -119,10 +119,12 @@ export function groupDosesBySlot(doses: TodayMedicineDose[]): MedicineRoutineSlo
   const recognizedSlots = new Set(slotsOrder);
   const otherDoses = doses.filter((d) => !recognizedSlots.has(d.timeSlot));
   if (otherDoses.length > 0) {
+    otherDoses.sort((a, b) => a.reminderTime.localeCompare(b.reminderTime));
     const earliestTime = otherDoses[0].reminderTime;
     const takenCount = otherDoses.filter((d) => d.status === 'taken').length;
+    const skippedCount = otherDoses.filter((d) => d.status === 'skipped').length;
     const totalCount = otherDoses.length;
-    const pendingCount = otherDoses.filter((d) => d.status === 'pending').length;
+    const pendingCount = totalCount - takenCount - skippedCount;
 
     groups.push({
       id: 'slot_other',
@@ -136,7 +138,7 @@ export function groupDosesBySlot(doses: TodayMedicineDose[]): MedicineRoutineSlo
       formattedTime: formatTo12Hour(earliestTime),
       doses: otherDoses,
       allTaken: takenCount === totalCount,
-      allSkipped: otherDoses.every((d) => d.status === 'skipped'),
+      allSkipped: totalCount > 0 && skippedCount === totalCount,
       someTaken: takenCount > 0 && takenCount < totalCount,
       pendingCount,
       takenCount,

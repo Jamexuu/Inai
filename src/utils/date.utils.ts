@@ -29,12 +29,32 @@ export function formatTo12Hour(time: string | Date | null | undefined): string {
 
   const str = String(time).trim();
 
-  // If already contains AM or PM
-  if (/am|pm/i.test(str)) {
+  // If already contains AM or PM, normalize to "h:mm AM/PM"
+  const ampmMatch = str.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+  if (ampmMatch) {
+    const rawH = parseInt(ampmMatch[1], 10);
+    const rawM = ampmMatch[2] ? parseInt(ampmMatch[2], 10) : 0;
+    const period = ampmMatch[3].toUpperCase();
+    if (rawH >= 1 && rawH <= 12 && rawM >= 0 && rawM <= 59) {
+      return `${rawH}:${rawM.toString().padStart(2, '0')} ${period}`;
+    }
     return str.toUpperCase();
   }
 
-  // Handle ISO datetime string like "2026-10-10 08:00" or "2026-10-10T08:00:00"
+  // Handle "YYYY-MM-DD HH:mm" or "YYYY-MM-DD HH:mm:ss" explicitly (JSC/iOS rejects space separator in new Date())
+  const spaceDateMatch = str.match(/^\d{4}-\d{2}-\d{2}\s+(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (spaceDateMatch) {
+    const rawHours = parseInt(spaceDateMatch[1], 10);
+    const rawMinutes = parseInt(spaceDateMatch[2], 10);
+    if (rawHours >= 0 && rawHours <= 23 && rawMinutes >= 0 && rawMinutes <= 59) {
+      const period = rawHours >= 12 ? 'PM' : 'AM';
+      const displayHours = rawHours % 12 === 0 ? 12 : rawHours % 12;
+      const displayMinutes = rawMinutes.toString().padStart(2, '0');
+      return `${displayHours}:${displayMinutes} ${period}`;
+    }
+  }
+
+  // Handle ISO datetime string like "2026-10-10T08:00:00Z"
   if (str.includes('T') || str.includes('-')) {
     const parsed = new Date(str);
     if (!isNaN(parsed.getTime())) {
@@ -48,7 +68,7 @@ export function formatTo12Hour(time: string | Date | null | undefined): string {
     const rawHours = parseInt(parts[0], 10);
     const rawMinutes = parseInt(parts[1], 10);
 
-    if (!isNaN(rawHours) && !isNaN(rawMinutes)) {
+    if (!isNaN(rawHours) && !isNaN(rawMinutes) && rawHours >= 0 && rawHours <= 23 && rawMinutes >= 0 && rawMinutes <= 59) {
       const period = rawHours >= 12 ? 'PM' : 'AM';
       const displayHours = rawHours % 12 === 0 ? 12 : rawHours % 12;
       const displayMinutes = rawMinutes.toString().padStart(2, '0');
@@ -83,13 +103,15 @@ export function parseTo24Hour(timeStr: string): string {
     const minutes = match12[2] ? parseInt(match12[2], 10) : 0;
     const period = match12[3].toUpperCase();
 
-    if (period === 'PM' && hours < 12) {
-      hours += 12;
-    } else if (period === 'AM' && hours === 12) {
-      hours = 0;
-    }
+    if (hours >= 1 && hours <= 12 && minutes >= 0 && minutes <= 59) {
+      if (period === 'PM' && hours < 12) {
+        hours += 12;
+      } else if (period === 'AM' && hours === 12) {
+        hours = 0;
+      }
 
-    return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+      return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+    }
   }
 
   // Match standard 24-hour format "HH:mm" or "H:mm"
@@ -147,6 +169,45 @@ export function formatDateToYMD(date: Date = new Date()): string {
   const m = (date.getMonth() + 1).toString().padStart(2, '0');
   const d = date.getDate().toString().padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+/**
+ * Formats a Date object to local "HH:mm"
+ */
+export function formatLocalTimeHHMM(date: Date = new Date()): string {
+  const h = date.getHours().toString().padStart(2, '0');
+  const m = date.getMinutes().toString().padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+/**
+ * Computes UTC ISO bounds [startIso, endIso] corresponding to the full local calendar day "YYYY-MM-DD".
+ * Use for querying UTC-stored ISO timestamps (e.g. logged_at) by local date without timezone drift.
+ */
+export function getLocalDayBoundsISO(ymd: string): { startIso: string; endIso: string } {
+  const parts = ymd.split('-').map(Number);
+  const now = new Date();
+  const year = parts.length === 3 && !isNaN(parts[0]) ? parts[0] : now.getFullYear();
+  const month = parts.length === 3 && !isNaN(parts[1]) ? parts[1] - 1 : now.getMonth();
+  const day = parts.length === 3 && !isNaN(parts[2]) ? parts[2] : now.getDate();
+
+  const start = new Date(year, month, day, 0, 0, 0, 0);
+  const end = new Date(year, month, day, 23, 59, 59, 999);
+  return {
+    startIso: start.toISOString(),
+    endIso: end.toISOString(),
+  };
+}
+
+let _idCounter = 0;
+
+/**
+ * Generates a collision-resistant local ID using timestamp, monotonic counter, and random entropy.
+ */
+export function generateUniqueId(prefix: string): string {
+  _idCounter = (_idCounter + 1) % 100000;
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${Date.now()}_${_idCounter}_${rand}`;
 }
 
 export function getYesterdayYMD(): string {
