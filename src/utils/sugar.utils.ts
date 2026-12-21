@@ -6,27 +6,17 @@ import { BloodSugarCategory, BloodSugarContext } from '@/types';
  */
 export function getSugarCategory(
   level: number,
-  context: BloodSugarContext = 'random'
+  _context?: BloodSugarContext
 ): BloodSugarCategory {
   if (level < 70) {
     return 'low';
   }
-
-  if (context === 'fasting') {
-    if (level <= 99) return 'normal';
-    if (level <= 125) return 'elevated';
-    return 'high';
+  if (level <= 140) {
+    return 'normal';
   }
-
-  if (context === 'after_meal') {
-    if (level <= 140) return 'normal';
-    if (level <= 199) return 'elevated';
-    return 'high';
+  if (level <= 180) {
+    return 'elevated';
   }
-
-  // bedtime / before_meal / random
-  if (level <= 140) return 'normal';
-  if (level <= 180) return 'elevated';
   return 'high';
 }
 

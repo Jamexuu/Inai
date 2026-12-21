@@ -36,7 +36,6 @@ import { getBPCategory, getBPCategoryStyle } from '@/utils/bp.utils';
 import {
   getSugarCategory,
   getSugarCategoryStyle,
-  getSugarContextLabel,
 } from '@/utils/sugar.utils';
 import { useTheme } from '@/hooks/use-theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -133,7 +132,7 @@ export default function HistoryScreen() {
 
       // 2. Blood Sugar logs
       sugarLogs.forEach((log) => {
-        const category = getSugarCategory(log.level, log.context);
+        const category = getSugarCategory(log.level);
         const style = getSugarCategoryStyle(category);
         const dateObj = new Date(log.loggedAt);
         const timeFormatted = formatTo12Hour(dateObj);
@@ -146,7 +145,7 @@ export default function HistoryScreen() {
           id: `sugar_${log.id}`,
           type: 'sugar',
           title: `${log.level} mg/dL`,
-          subtitle: `${dateFormatted} at ${timeFormatted} · ${getSugarContextLabel(log.context)}`,
+          subtitle: `${dateFormatted} at ${timeFormatted}`,
           timestamp: log.loggedAt,
           customBadge: {
             label: style.label,
