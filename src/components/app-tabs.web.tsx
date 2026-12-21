@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePathname } from 'expo-router';
 import {
   Tabs,
   TabList,
@@ -13,38 +14,43 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export default function AppTabs() {
+  const pathname = usePathname();
+  const isTabBarHidden = pathname === '/settings';
+
   return (
     <Tabs>
-      <TabSlot className="h-full" />
-      <TabList asChild>
-        <CustomTabList>
-          <TabTrigger name="home" href="/" asChild>
-            <TabButton icon="calendar-outline" activeIcon="calendar">
-              Today
-            </TabButton>
-          </TabTrigger>
-          <TabTrigger name="explore" href="/explore" asChild>
-            <TabButton icon="medkit-outline" activeIcon="medkit">
-              Medicines
-            </TabButton>
-          </TabTrigger>
-          <TabTrigger name="sugar" href="/sugar" asChild>
-            <TabButton icon="water-outline" activeIcon="water">
-              Sugar
-            </TabButton>
-          </TabTrigger>
-          <TabTrigger name="bp" href="/bp" asChild>
-            <TabButton icon="heart-outline" activeIcon="heart">
-              BP
-            </TabButton>
-          </TabTrigger>
-          <TabTrigger name="history" href="/history" asChild>
-            <TabButton icon="time-outline" activeIcon="time">
-              History
-            </TabButton>
-          </TabTrigger>
-        </CustomTabList>
-      </TabList>
+      <TabSlot className={isTabBarHidden ? 'h-full' : 'h-full pb-20'} />
+      {!isTabBarHidden ? (
+        <TabList asChild>
+          <CustomTabList>
+            <TabTrigger name="home" href="/" asChild>
+              <TabButton icon="calendar-outline" activeIcon="calendar">
+                Today
+              </TabButton>
+            </TabTrigger>
+            <TabTrigger name="explore" href="/explore" asChild>
+              <TabButton icon="medkit-outline" activeIcon="medkit">
+                Medicines
+              </TabButton>
+            </TabTrigger>
+            <TabTrigger name="sugar" href="/sugar" asChild>
+              <TabButton icon="water-outline" activeIcon="water">
+                Sugar
+              </TabButton>
+            </TabTrigger>
+            <TabTrigger name="bp" href="/bp" asChild>
+              <TabButton icon="heart-outline" activeIcon="heart">
+                BP
+              </TabButton>
+            </TabTrigger>
+            <TabTrigger name="history" href="/history" asChild>
+              <TabButton icon="time-outline" activeIcon="time">
+                History
+              </TabButton>
+            </TabTrigger>
+          </CustomTabList>
+        </TabList>
+      ) : null}
     </Tabs>
   );
 }

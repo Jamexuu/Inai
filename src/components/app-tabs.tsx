@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   View,
   Text,
-  Pressable,
   Animated,
   Platform,
   Dimensions,
@@ -249,7 +247,7 @@ function SlidingTabBar({
               <Text
                 numberOfLines={1}
                 style={{
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: isFocused ? '700' : '600',
                   color: isFocused
                     ? colors.primary

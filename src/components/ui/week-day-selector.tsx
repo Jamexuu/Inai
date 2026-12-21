@@ -10,7 +10,7 @@ import {
   getPreviousWeekDate,
   getNextWeekDate,
 } from '@/utils/date.utils';
-import { DayDoseCount } from '@/repositories/medicine-log.repository';
+import { DayDoseCount } from '@/types';
 
 interface WeekDaySelectorProps {
   selectedDate: Date;
