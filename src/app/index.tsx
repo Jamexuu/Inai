@@ -28,7 +28,6 @@ import { groupDosesBySlot } from '@/utils/medicine-group.utils';
 import {
   getSugarCategory,
   getSugarCategoryStyle,
-  getSugarContextLabel,
 } from '@/utils/sugar.utils';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -392,7 +391,7 @@ export default function HomeScreen() {
             ) : (
               <View className="gap-2.5">
                 {daySugarLogs.map((log) => {
-                  const category = getSugarCategory(log.level, log.context);
+                  const category = getSugarCategory(log.level);
                   const style = getSugarCategoryStyle(category);
                   const dateObj = new Date(log.loggedAt);
                   const formattedTime = formatTo12Hour(dateObj);
@@ -420,7 +419,7 @@ export default function HomeScreen() {
                               </Text>
                             </View>
                             <Text className="text-xs font-semibold text-umber dark:text-umber-dark">
-                              {getSugarContextLabel(log.context)} · {formattedTime}
+                              {formattedTime}
                             </Text>
                           </View>
                         </View>

@@ -99,7 +99,7 @@ export const HealthBarGraph: React.FC<HealthBarGraphProps> = ({
           return {
             id: log.id,
             label: condenseTime ? fullTime.replace(/\s*[AP]M$/i, '') : fullTime,
-            sublabel: log.context.replace('_', ' '),
+            sublabel: undefined,
             hasData: true,
             sugarLevel: log.level,
             count: 1,
@@ -646,13 +646,12 @@ export const HealthBarGraph: React.FC<HealthBarGraphProps> = ({
       {/* -------------------------------------------------------------------- */}
       <View className="flex-row rounded-xl bg-surface dark:bg-surface-dark p-1 border border-subtle-border dark:border-subtle-border-dark">
         {[
-          { key: 'today', label: 'Today', shortLabel: 'Today' },
-          { key: 'week', label: 'This Week', shortLabel: 'Week' },
-          { key: 'month', label: 'This Month', shortLabel: 'Month' },
-          { key: 'year', label: 'This Year', shortLabel: 'Year' },
+          { key: 'today', label: 'Daily', accessibilityLabel: 'View Daily graph' },
+          { key: 'week', label: 'Weekly', accessibilityLabel: 'View Weekly graph' },
+          { key: 'month', label: 'Monthly', accessibilityLabel: 'View Monthly graph' },
+          { key: 'year', label: 'This Year', accessibilityLabel: 'View This Year graph' },
         ].map((tab) => {
           const isSelected = timeframe === tab.key;
-          const displayLabel = isSm ? tab.shortLabel : tab.label;
           return (
             <ScalePressable
               key={tab.key}
@@ -662,22 +661,24 @@ export const HealthBarGraph: React.FC<HealthBarGraphProps> = ({
               }}
               scaleTo={0.92}
               accessibilityRole="button"
-              accessibilityLabel={`View ${tab.label} graph`}
+              accessibilityLabel={tab.accessibilityLabel}
+              style={{ flex: 1 }}
               className={`flex-1 ${
                 isXs ? 'min-h-[38px] py-1' : 'min-h-[44px]'
-              } items-center justify-center rounded-lg transition-colors ${
+              } items-center justify-center rounded-lg px-0.5 ${
                 isSelected ? 'bg-sage dark:bg-sage-dark' : 'bg-transparent'
               }`}>
               <Text
                 numberOfLines={1}
-                className={`font-bold ${isXs ? 'text-[11px]' : 'text-xs'} ${
+                ellipsizeMode="clip"
+                className={`font-bold ${isXs ? 'text-[10px]' : 'text-[11.5px]'} ${
                   isSelected
                     ? isDark
                       ? 'text-[#101F18]'
                       : 'text-white'
                     : 'text-charcoal dark:text-charcoal-dark'
                 }`}>
-                {displayLabel}
+                {tab.label}
               </Text>
             </ScalePressable>
           );
@@ -691,7 +692,17 @@ export const HealthBarGraph: React.FC<HealthBarGraphProps> = ({
         <View className="p-3 rounded-xl bg-surface dark:bg-surface-dark border border-subtle-border dark:border-subtle-border-dark flex-row items-center justify-between flex-wrap gap-2">
           <View className="flex-1 min-w-[120px]">
             <Text className="text-xs font-bold text-umber dark:text-umber-dark">
-              {selectedPoint.label} {selectedPoint.sublabel ? `· ${selectedPoint.sublabel}` : ''}
+              {timeframe === 'year'
+                ? (() => {
+                    const monthFull = [
+                      'January', 'February', 'March', 'April', 'May', 'June',
+                      'July', 'August', 'September', 'October', 'November', 'December'
+                    ];
+                    const idx = parseInt(selectedPoint.id.replace('year_', ''), 10);
+                    const monthName = !isNaN(idx) && monthFull[idx] ? monthFull[idx] : selectedPoint.label;
+                    return `${monthName} ${new Date().getFullYear()}`;
+                  })()
+                : `${selectedPoint.label} ${selectedPoint.sublabel ? `· ${selectedPoint.sublabel}` : ''}`}
             </Text>
             {isSugar ? (
               <Text
@@ -887,7 +898,9 @@ export const HealthBarGraph: React.FC<HealthBarGraphProps> = ({
             {dataPoints.map((point, index) => {
               const isSelected = selectedPointIndex === index;
               const displayLabel =
-                timeframe === 'year' && isXs ? point.label.substring(0, 1) : point.label;
+                timeframe === 'year' && windowWidth < 500
+                  ? point.label.substring(0, 1)
+                  : point.label;
               return (
                 <Pressable
                   key={`label_${point.id}`}

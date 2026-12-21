@@ -68,12 +68,13 @@ export const AddEditBPModal: React.FC<AddEditBPModalProps> = ({
     if (visible) {
       setError(null);
       setSuccessBanner(null);
+      setIsSubmitting(false);
       if (initialLog) {
         setSystolic(initialLog.systolic.toString());
         setDiastolic(initialLog.diastolic.toString());
         setPulse(initialLog.pulse ? initialLog.pulse.toString() : '');
         setArm(initialLog.arm || 'left');
-        setSelectedDate(initialLog.loggedAt.substring(0, 10));
+        setSelectedDate(formatDateToYMD(new Date(initialLog.loggedAt)));
         setTime12Hour(formatTo12Hour(new Date(initialLog.loggedAt)));
         setNotes(initialLog.notes || '');
       } else {
@@ -110,7 +111,12 @@ export const AddEditBPModal: React.FC<AddEditBPModalProps> = ({
 
     try {
       const canonicalTime = parseTo24Hour(time12Hour);
-      const combinedIso = `${selectedDate}T${canonicalTime}:00.000Z`;
+      const [year, month, day] = selectedDate.split('-').map(Number);
+      const [hours, minutes] = canonicalTime.split(':').map(Number);
+      const localDate = new Date(year, month - 1, day, hours, minutes, 0);
+      const combinedIso = !isNaN(localDate.getTime())
+        ? localDate.toISOString()
+        : `${selectedDate}T${canonicalTime}:00.000Z`;
 
       const pulseNum = parseInt(pulse, 10);
 
@@ -139,18 +145,20 @@ export const AddEditBPModal: React.FC<AddEditBPModalProps> = ({
       onSuccess();
 
       if (saveAndAddAnother && !isEditing) {
-        setSuccessBanner(`✓ Saved ${sysNum}/${diaNum} mmHg for ${formatYMDToDisplay(selectedDate)}! You can log another reading.`);
+        setSuccessBanner(
+          `✓ Saved ${sysNum}/${diaNum} mmHg for ${formatYMDToDisplay(selectedDate)}! You can log another reading.`
+        );
         setSystolic('');
         setDiastolic('');
         setPulse('');
         setNotes('');
-        setIsSubmitting(false);
       } else {
         onClose();
       }
     } catch (e) {
       console.error('Error saving BP reading:', e);
       setError("Couldn't save reading. Please try again.");
+    } finally {
       setIsSubmitting(false);
     }
   };

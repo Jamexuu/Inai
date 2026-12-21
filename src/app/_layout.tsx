@@ -13,6 +13,7 @@ import { useAppStore } from '@/store/app.store';
 import { setupNotificationEventHandlers } from '@/notifications';
 import { PermissionPromptModal } from '@/components/permission-prompt-modal';
 import { UserNameModal } from '@/components/user-name-modal';
+import { UpdateRestartModal } from '@/components/update-restart-modal';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Colors } from '@/constants/theme';
 
@@ -147,6 +148,7 @@ export default function TabLayout() {
                 onAllow={() => setShowPermissionModal(false)}
                 onDeny={() => setShowPermissionModal(false)}
               />
+              <UpdateRestartModal />
             </>
           ) : null}
         </View>

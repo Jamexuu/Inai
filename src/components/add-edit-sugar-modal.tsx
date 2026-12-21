@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { BloodSugarLog, BloodSugarContext } from '@/types';
+import { BloodSugarLog } from '@/types';
 import { bloodSugarService } from '@/services/blood-sugar.service';
 import { useAppStore } from '@/store/app.store';
 import {
@@ -21,7 +21,7 @@ import {
   formatYMDToDisplay,
   getYesterdayYMD,
 } from '@/utils/date.utils';
-import { getSugarCategory, getSugarCategoryStyle, getSugarContextLabel } from '@/utils/sugar.utils';
+import { getSugarCategory, getSugarCategoryStyle } from '@/utils/sugar.utils';
 import { PrimaryButton } from './ui/primary-button';
 import { ScalePressable } from './ui/scale-pressable';
 import { ScrollableTimePickerModal } from './ui/scrollable-time-picker-modal';
@@ -37,14 +37,6 @@ interface AddEditSugarModalProps {
   initialDate?: string; // Optional 'YYYY-MM-DD' for historical entry
 }
 
-const CONTEXT_OPTIONS: BloodSugarContext[] = [
-  'fasting',
-  'before_meal',
-  'after_meal',
-  'bedtime',
-  'random',
-];
-
 export const AddEditSugarModal: React.FC<AddEditSugarModalProps> = ({
   visible,
   onClose,
@@ -58,7 +50,6 @@ export const AddEditSugarModal: React.FC<AddEditSugarModalProps> = ({
   const isEditing = !!initialLog;
 
   const [level, setLevel] = useState('100');
-  const [context, setContext] = useState<BloodSugarContext>('fasting');
   const [selectedDate, setSelectedDate] = useState<string>(initialDate || formatDateToYMD());
   const [time12Hour, setTime12Hour] = useState('8:00 AM');
   const [notes, setNotes] = useState('');
@@ -74,15 +65,14 @@ export const AddEditSugarModal: React.FC<AddEditSugarModalProps> = ({
     if (visible) {
       setError(null);
       setSuccessBanner(null);
+      setIsSubmitting(false);
       if (initialLog) {
         setLevel(initialLog.level.toString());
-        setContext(initialLog.context);
-        setSelectedDate(initialLog.loggedAt.substring(0, 10));
+        setSelectedDate(formatDateToYMD(new Date(initialLog.loggedAt)));
         setTime12Hour(formatTo12Hour(new Date(initialLog.loggedAt)));
         setNotes(initialLog.notes || '');
       } else {
         setLevel('');
-        setContext('fasting');
         setSelectedDate(initialDate || formatDateToYMD());
         setTime12Hour(formatTo12Hour(new Date()));
         setNotes('');
@@ -93,7 +83,7 @@ export const AddEditSugarModal: React.FC<AddEditSugarModalProps> = ({
   // Live category calculation
   const numLevel = parseFloat(level);
   const hasValidNumber = !isNaN(numLevel) && numLevel > 30 && numLevel < 600;
-  const liveCategory = hasValidNumber ? getSugarCategory(numLevel, context) : null;
+  const liveCategory = hasValidNumber ? getSugarCategory(numLevel) : null;
   const categoryStyle = liveCategory ? getSugarCategoryStyle(liveCategory) : null;
 
   const todayYMD = formatDateToYMD();
@@ -111,20 +101,25 @@ export const AddEditSugarModal: React.FC<AddEditSugarModalProps> = ({
 
     try {
       const canonicalTime = parseTo24Hour(time12Hour);
-      const combinedIso = `${selectedDate}T${canonicalTime}:00.000Z`;
+      const [year, month, day] = selectedDate.split('-').map(Number);
+      const [hours, minutes] = canonicalTime.split(':').map(Number);
+      const localDate = new Date(year, month - 1, day, hours, minutes, 0);
+      const combinedIso = !isNaN(localDate.getTime())
+        ? localDate.toISOString()
+        : `${selectedDate}T${canonicalTime}:00.000Z`;
 
       if (isEditing && initialLog) {
         await bloodSugarService.updateLog({
           ...initialLog,
           level: Math.round(numLevel),
-          context,
+          context: 'random',
           loggedAt: combinedIso,
           notes: notes.trim() || undefined,
         });
       } else {
         await bloodSugarService.addLog({
           level: Math.round(numLevel),
-          context,
+          context: 'random',
           loggedAt: combinedIso,
           notes: notes.trim() || undefined,
         });
@@ -134,16 +129,18 @@ export const AddEditSugarModal: React.FC<AddEditSugarModalProps> = ({
       onSuccess();
 
       if (saveAndAddAnother && !isEditing) {
-        setSuccessBanner(`✓ Saved ${Math.round(numLevel)} mg/dL for ${formatYMDToDisplay(selectedDate)}! You can log another reading.`);
+        setSuccessBanner(
+          `✓ Saved ${Math.round(numLevel)} mg/dL for ${formatYMDToDisplay(selectedDate)}! You can log another reading.`
+        );
         setLevel('');
         setNotes('');
-        setIsSubmitting(false);
       } else {
         onClose();
       }
     } catch (e) {
       console.error('Error saving blood sugar log:', e);
       setError("Couldn't save reading. Please try again.");
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -196,7 +193,7 @@ export const AddEditSugarModal: React.FC<AddEditSugarModalProps> = ({
                   {isEditing ? 'Edit Blood Sugar' : 'Log Blood Sugar'}
                 </Text>
                 <Text className="text-sm font-medium text-umber dark:text-umber-dark mt-0.5">
-                  Record glucose level and measurement context.
+                  Record glucose level for Mom.
                 </Text>
               </View>
               <ScalePressable
@@ -338,38 +335,6 @@ export const AddEditSugarModal: React.FC<AddEditSugarModalProps> = ({
                   maxLength={3}
                 />
                 <Text className="text-sm font-bold text-umber dark:text-umber-dark">mg/dL</Text>
-              </View>
-            </View>
-
-            {/* Measurement Context Chips */}
-            <View className="gap-1.5">
-              <Text className="text-xs font-bold text-charcoal dark:text-charcoal-dark px-0.5">
-                Measurement Context
-              </Text>
-              <View className="flex-row flex-wrap gap-1.5">
-                {CONTEXT_OPTIONS.map((ctx) => {
-                  const isSelected = context === ctx;
-                  return (
-                    <ScalePressable
-                      key={ctx}
-                      onPress={() => setContext(ctx)}
-                      scaleTo={0.92}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Select context ${getSugarContextLabel(ctx)}`}
-                      className={`min-h-[44px] px-3.5 py-2 rounded-xl border flex-row items-center justify-center ${
-                        isSelected
-                          ? 'bg-sage dark:bg-sage-dark border-sage dark:border-sage-dark'
-                          : 'bg-surface dark:bg-surface-dark border-subtle-border dark:border-subtle-border-dark'
-                      }`}>
-                      <Text
-                        className={`text-xs font-bold ${
-                          isSelected ? 'text-white' : 'text-charcoal dark:text-charcoal-dark'
-                        }`}>
-                        {getSugarContextLabel(ctx)}
-                      </Text>
-                    </ScalePressable>
-                  );
-                })}
               </View>
             </View>
 
