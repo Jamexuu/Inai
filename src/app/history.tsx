@@ -3,7 +3,6 @@ import {
   ScrollView,
   Text,
   View,
-  Pressable,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,12 +15,12 @@ import { bloodPressureService } from '@/services/blood-pressure.service';
 import {
   MedicineWithSchedules,
   MedicineDoseStatus,
+  MedicineLog,
   BloodSugarLog,
   BloodPressureLog,
 } from '@/types';
 import {
   StatusBadge,
-  SectionHeader,
   PrimaryButton,
   EmptyState,
   HistorySkeleton,
@@ -38,7 +37,6 @@ import {
   getSugarCategoryStyle,
 } from '@/utils/sugar.utils';
 import { useTheme } from '@/hooks/use-theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 
 type FilterType = 'all' | 'medicines' | 'sugar' | 'bp';
 
@@ -60,7 +58,6 @@ const PAGE_SIZE = 10;
 export default function HistoryScreen() {
   const router = useRouter();
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
   const isDatabaseReady = useAppStore((state) => state.isDatabaseReady);
   const refreshTrigger = useAppStore((state) => state.refreshTrigger);
 
@@ -85,7 +82,7 @@ export default function HistoryScreen() {
     setError(null);
     try {
       let allMeds: MedicineWithSchedules[] = [];
-      let medLogs: any[] = [];
+      let medLogs: MedicineLog[] = [];
       let sugarLogs: BloodSugarLog[] = [];
       let bpLogs: BloodPressureLog[] = [];
 

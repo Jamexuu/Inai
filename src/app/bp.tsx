@@ -4,7 +4,6 @@ import {
   Switch,
   Text,
   View,
-  Pressable,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -90,9 +89,14 @@ export default function BloodPressureScreen() {
   const handleToggleReminder = async (id: string, enabled: boolean) => {
     const existing = reminders.find((r) => r.id === id);
     if (!existing) return;
-    await bloodPressureService.saveBPReminder(id, existing.reminderTime, enabled, existing.label);
-    const updated = await bloodPressureService.getBPReminders();
-    setReminders(updated);
+    try {
+      await bloodPressureService.saveBPReminder(id, existing.reminderTime, enabled, existing.label);
+      const updated = await bloodPressureService.getBPReminders();
+      setReminders(updated);
+    } catch (err) {
+      console.error('Error toggling BP reminder:', err);
+      setError("We couldn't update that reminder. Please try again.");
+    }
   };
 
   const handleUpdateTime = async (new12HourTime: string) => {
@@ -100,15 +104,21 @@ export default function BloodPressureScreen() {
     const canonicalTime = parseTo24Hour(new12HourTime);
     const existing = reminders.find((r) => r.id === timePickerSlot);
     if (!existing) return;
-    await bloodPressureService.saveBPReminder(
-      timePickerSlot,
-      canonicalTime,
-      existing.enabled,
-      existing.label
-    );
-    const updated = await bloodPressureService.getBPReminders();
-    setReminders(updated);
-    setTimePickerSlot(null);
+    try {
+      await bloodPressureService.saveBPReminder(
+        timePickerSlot,
+        canonicalTime,
+        existing.enabled,
+        existing.label
+      );
+      const updated = await bloodPressureService.getBPReminders();
+      setReminders(updated);
+    } catch (err) {
+      console.error('Error updating BP reminder time:', err);
+      setError("We couldn't update the reminder time. Please try again.");
+    } finally {
+      setTimePickerSlot(null);
+    }
   };
 
   const handleSaveReminder = async (label: string, reminderTime: string, id?: string) => {

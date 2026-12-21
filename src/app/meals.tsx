@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   RefreshControl,
   ScrollView,
   Text,
   View,
-  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useIsFocused } from 'expo-router';
@@ -21,6 +20,7 @@ import {
 import { mealService } from '@/services/meal.service';
 import { useAppStore } from '@/store/app.store';
 import { Meal, TodayMealDose } from '@/types';
+import { formatDateToYMD } from '@/utils/date.utils';
 
 export default function MealsScreen() {
   const router = useRouter();
@@ -39,12 +39,13 @@ export default function MealsScreen() {
   const [selectedMeal, setSelectedMeal] = useState<Meal | null>(null);
 
   const isFocused = useIsFocused();
+  const isActionInFlightRef = useRef(false);
 
   const loadData = useCallback(async () => {
     if (!isDatabaseReady) return;
     setError(null);
     try {
-      const todayPrefix = new Date().toISOString().substring(0, 10);
+      const todayPrefix = formatDateToYMD(new Date());
       const todayMeals = await mealService.getTodayMeals(todayPrefix);
       const allMeals = await mealService.getAllMeals();
       setMeals(todayMeals);
@@ -70,21 +71,33 @@ export default function MealsScreen() {
   };
 
   const handleMarkMealDone = async (meal: TodayMealDose) => {
-    await mealService.markMeal({
-      mealType: meal.mealType,
-      status: 'completed',
-      mealId: meal.mealId,
-    });
-    triggerRefresh();
+    if (isActionInFlightRef.current) return;
+    isActionInFlightRef.current = true;
+    try {
+      await mealService.markMeal({
+        mealType: meal.mealType,
+        status: 'completed',
+        mealId: meal.mealId,
+      });
+      triggerRefresh();
+    } finally {
+      isActionInFlightRef.current = false;
+    }
   };
 
   const handleMarkMealSkipped = async (meal: TodayMealDose) => {
-    await mealService.markMeal({
-      mealType: meal.mealType,
-      status: 'skipped',
-      mealId: meal.mealId,
-    });
-    triggerRefresh();
+    if (isActionInFlightRef.current) return;
+    isActionInFlightRef.current = true;
+    try {
+      await mealService.markMeal({
+        mealType: meal.mealType,
+        status: 'skipped',
+        mealId: meal.mealId,
+      });
+      triggerRefresh();
+    } finally {
+      isActionInFlightRef.current = false;
+    }
   };
 
   const handleOpenAdd = () => {

@@ -3,7 +3,6 @@ import {
   ScrollView,
   Text,
   View,
-  Pressable,
   RefreshControl,
   Switch,
 } from 'react-native';
@@ -95,9 +94,14 @@ export default function SugarScreen() {
   const handleToggleReminder = async (id: string, enabled: boolean) => {
     const existing = reminders.find((r) => r.id === id);
     if (!existing) return;
-    await bloodSugarService.saveSugarReminder(id, existing.reminderTime, enabled, existing.label);
-    const updated = await bloodSugarService.getSugarReminders();
-    setReminders(updated);
+    try {
+      await bloodSugarService.saveSugarReminder(id, existing.reminderTime, enabled, existing.label);
+      const updated = await bloodSugarService.getSugarReminders();
+      setReminders(updated);
+    } catch (err) {
+      console.error('Error toggling sugar reminder:', err);
+      setError("We couldn't update that reminder. Please try again.");
+    }
   };
 
   const handleUpdateTime = async (new12HourTime: string) => {
@@ -105,15 +109,21 @@ export default function SugarScreen() {
     const canonicalTime = parseTo24Hour(new12HourTime);
     const existing = reminders.find((r) => r.id === timePickerSlot);
     if (!existing) return;
-    await bloodSugarService.saveSugarReminder(
-      timePickerSlot,
-      canonicalTime,
-      existing.enabled,
-      existing.label
-    );
-    const updated = await bloodSugarService.getSugarReminders();
-    setReminders(updated);
-    setTimePickerSlot(null);
+    try {
+      await bloodSugarService.saveSugarReminder(
+        timePickerSlot,
+        canonicalTime,
+        existing.enabled,
+        existing.label
+      );
+      const updated = await bloodSugarService.getSugarReminders();
+      setReminders(updated);
+    } catch (err) {
+      console.error('Error updating sugar reminder time:', err);
+      setError("We couldn't update the reminder time. Please try again.");
+    } finally {
+      setTimePickerSlot(null);
+    }
   };
 
   const handleSaveReminder = async (label: string, reminderTime: string, id?: string) => {

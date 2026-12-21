@@ -3,7 +3,6 @@ import {
   ScrollView,
   Text,
   View,
-  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -58,7 +57,7 @@ export default function SettingsScreen() {
 
   const handleTestNotification = async () => {
     try {
-      await notificationProvider.displayAlarmNow('Metformin', '500 mg');
+      await notificationProvider.displayAlarmNow('Sample Medicine', '500 mg');
     } catch (e) {
       console.warn('Failed to display test notification:', e);
     }
@@ -285,6 +284,23 @@ export default function SettingsScreen() {
             )}
           </View>
 
+          {!exactAlarmsAllowed ? (
+            <View className="rounded-xl border border-amber/40 dark:border-amber-dark/40 bg-amber-tint dark:bg-amber-dark-tint p-3 gap-2.5">
+              <View className="flex-row items-start gap-2">
+                <Ionicons name="warning-outline" size={18} color={colors.warning} />
+                <Text className="text-xs font-semibold text-charcoal dark:text-charcoal-dark flex-1 leading-4">
+                  Exact alarms are currently disabled. Allow exact alarms so medicine reminders arrive on time even when the phone is locked.
+                </Text>
+              </View>
+              <PrimaryButton
+                label="Open Alarm Settings"
+                variant="outline"
+                onPress={() => notificationProvider.openAlarmSettings()}
+                className="min-h-[44px] self-start px-3.5"
+              />
+            </View>
+          ) : null}
+
           {/* Test Notification Action Row */}
           <View className="flex-row items-center justify-between pt-2 border-t border-subtle-border dark:border-subtle-border-dark">
             <View className="flex-1 pr-2">
@@ -300,7 +316,7 @@ export default function SettingsScreen() {
               variant="outline"
               icon={<Ionicons name="notifications" size={16} color={colors.primary} />}
               onPress={handleTestNotification}
-              className="min-h-[40px] px-3"
+              className="min-h-[44px] px-3.5"
             />
           </View>
 

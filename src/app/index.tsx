@@ -1,9 +1,9 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
+  AppState,
   ScrollView,
   Text,
   View,
-  Pressable,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -61,16 +61,31 @@ export default function HomeScreen() {
     isSubmitting: false,
   });
 
-  // Today's date in YYYY-MM-DD format
-  const todayYMD = useMemo(() => formatDateToYMD(new Date()), []);
+  // Today's date in local YYYY-MM-DD format (auto-updates across midnight on focus / foreground)
+  const [todayYMD, setTodayYMD] = useState(() => formatDateToYMD(new Date()));
+  const isActionInFlightRef = useRef(false);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        const fresh = formatDateToYMD(new Date());
+        setTodayYMD((prev) => (prev === fresh ? prev : fresh));
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   // Load today's routine & sugar logs from SQLite
   const loadData = useCallback(async () => {
     if (!isDatabaseReady) return;
     setError(null);
+    const currentYMD = formatDateToYMD(new Date());
+    if (currentYMD !== todayYMD) {
+      setTodayYMD(currentYMD);
+    }
     try {
-      const dayDoses = await medicineService.getTodayDoses(todayYMD);
-      const daySugar = await bloodSugarService.getTodayLogs(todayYMD);
+      const dayDoses = await medicineService.getTodayDoses(currentYMD);
+      const daySugar = await bloodSugarService.getTodayLogs(currentYMD);
 
       setDoses(dayDoses);
       setDaySugarLogs(daySugar);
@@ -109,8 +124,26 @@ export default function HomeScreen() {
 
   // Action: Take all medicines in a slot
   const handleTakeAllSlot = async (groupDoses: TodayMedicineDose[]) => {
-    await medicineService.markMultipleDosesTaken(groupDoses, todayYMD);
-    triggerRefresh();
+    if (isActionInFlightRef.current) return;
+    isActionInFlightRef.current = true;
+    try {
+      await medicineService.markMultipleDosesTaken(groupDoses, formatDateToYMD(new Date()));
+      triggerRefresh();
+    } finally {
+      isActionInFlightRef.current = false;
+    }
+  };
+
+  // Action: Reset all taken/skipped medicines in a slot back to pending
+  const handleResetGroup = async (groupDoses: TodayMedicineDose[]) => {
+    if (isActionInFlightRef.current) return;
+    isActionInFlightRef.current = true;
+    try {
+      await medicineService.unmarkMultipleDoses(groupDoses);
+      triggerRefresh();
+    } finally {
+      isActionInFlightRef.current = false;
+    }
   };
 
   // Action: Open custom confirmation before skipping all
@@ -142,18 +175,24 @@ export default function HomeScreen() {
 
   // Action: Toggle individual medicine dose
   const handleToggleDose = async (dose: TodayMedicineDose) => {
-    if (dose.status === 'taken' && dose.logId) {
-      await medicineService.unmarkDose(dose.logId);
-    } else {
-      const scheduledTime = `${todayYMD} ${dose.reminderTime}`;
-      await medicineService.markDose({
-        medicineId: dose.medicineId,
-        scheduleId: dose.scheduleId,
-        scheduledTime,
-        status: 'taken',
-      });
+    if (isActionInFlightRef.current) return;
+    isActionInFlightRef.current = true;
+    try {
+      if ((dose.status === 'taken' || dose.status === 'skipped') && dose.logId) {
+        await medicineService.unmarkDose(dose.logId);
+      } else {
+        const scheduledTime = `${formatDateToYMD(new Date())} ${dose.reminderTime}`;
+        await medicineService.markDose({
+          medicineId: dose.medicineId,
+          scheduleId: dose.scheduleId,
+          scheduledTime,
+          status: 'taken',
+        });
+      }
+      triggerRefresh();
+    } finally {
+      isActionInFlightRef.current = false;
     }
-    triggerRefresh();
   };
 
   const handleOpenAddSugar = () => {
@@ -227,14 +266,14 @@ export default function HomeScreen() {
         {loading ? (
           <HomeSkeleton />
         ) : error ? (
-          <View className="rounded-2xl border-[1.5px] border-brick/40 bg-brick-tint/50 p-5 my-4 gap-3 items-center">
-            <Ionicons name="alert-circle-outline" size={32} color="#A33B32" />
-            <Text className="text-lg font-bold text-charcoal text-center">
+          <View className="rounded-2xl border-[1.5px] border-brick/40 dark:border-brick-dark/40 bg-brick-tint/50 dark:bg-brick-dark-tint/50 p-5 my-4 gap-3 items-center">
+            <Ionicons name="alert-circle-outline" size={32} color={colors.error} />
+            <Text className="text-lg font-bold text-charcoal dark:text-charcoal-dark text-center">
               {error}
             </Text>
             <PrimaryButton
               label="Try Again"
-              icon={<Ionicons name="refresh" size={18} color="#FFFFFF" />}
+              icon={<Ionicons name="refresh" size={18} color={colors.primaryText} />}
               variant="primary"
               onPress={loadData}
               className="min-h-[44px] min-w-[140px]"
@@ -342,6 +381,7 @@ export default function HomeScreen() {
                   onTakeAll={handleTakeAllSlot}
                   onSkipAll={handleRequestSkipAllSlot}
                   onToggleDose={handleToggleDose}
+                  onResetGroup={handleResetGroup}
                 />
               ))
             )}
@@ -382,7 +422,7 @@ export default function HomeScreen() {
                 </View>
                 <PrimaryButton
                   label="Log Blood Sugar"
-                  icon={<Ionicons name="add-sharp" size={21} color="#FFFFFF" />}
+                  icon={<Ionicons name="add-sharp" size={21} color={colors.primaryText} />}
                   variant="primary"
                   onPress={handleOpenAddSugar}
                   className="min-h-[44px] px-5"
